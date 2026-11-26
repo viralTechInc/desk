@@ -212,8 +212,13 @@ final class SharingService {
         publishTask?.cancel()
         publishTask = nil
         guard let folderURL else { return }
+        // Projects stay on this Mac: the partner pages have no place for them.
+        var document = store.backupDocument()
+        document.folders = []
+        document.projects = []
+        document.meetings = []
         let file = SharedDeskFile(installID: installID, name: displayName, updatedAt: Date(),
-                                  document: store.backupDocument(), events: eventsToShare())
+                                  document: document, events: eventsToShare())
         do {
             // Compare without the timestamp so an unchanged planner never churns the sync.
             var probe = file

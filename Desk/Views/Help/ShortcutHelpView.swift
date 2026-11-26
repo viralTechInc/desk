@@ -6,18 +6,27 @@ struct ShortcutHelpView: View {
     private let groups: [(String, [(String, String)])] = [
         ("Navigate", [
             ("T", "Today"), ("N", "Tomorrow"), ("J  /  K", "Previous / next day, or week"),
-            ("D  /  W", "Day / Week view"),
+            ("D  /  W", "Day / Week view"), ("⌘3  /  ⌘4  /  ⌘5", "Projects / Inbox / Meetings"), ("⌃⌘S", "Show / hide the sidebar"),
         ]),
         ("Write", [
             ("B", "Focus brain dump"), ("P", "Focus first priority"),
             ("Return", "Next priority line (adds one at the end)"),
+            ("⇧⌘N  /  ⌥⌘N", "New project / new folder"),
         ] + (TaskExtractor.isAvailable ? [("⌥⌘T", "Find tasks in brain dump")] : [])),
         ("Schedule", [
             ("A", "Add a block"), ("Drag on grid", "Create a block"), ("Drag block", "Move it (across days in Week)"),
             ("Drag bottom edge", "Resize"), ("Click block", "Edit"), ("Right‑click", "Duplicate, skip, delete"),
         ]),
+    ] + (VoiceController.isSupported ? [
+        ("Voice", [
+            ("⌘ + ⌘", "Both ⌘ keys, from any app: talk, press again (or hold, let go) and it's pasted where you type"),
+            ("Esc", "While listening: cancel"),
+            ("⌥⇧⌘R", "Record a meeting / stop and save"),
+        ]),
+    ] : []) + [
         ("General", [
             ("Esc", "Close popover / deselect"), ("⌘Z  /  ⇧⌘Z", "Undo / redo"),
+            ("⌘C  /  ⌘V", "Copy / paste the selected block"), ("⇧⌘R", "Weekly review"), ("⌥⌘R", "Check for new mail"),
             ("⇧⌘L", "Light / dark"), ("⇧⌘P", "My desk / partner’s desk"), ("⇧⌘E", "Export backup"), ("⌘,", "Settings"), ("?", "This help"),
         ]),
     ]

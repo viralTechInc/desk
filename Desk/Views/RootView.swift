@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 
 struct RootView: View {
+    @AppStorage(AppSidebar.visibleKey) private var showSidebar = true
     @Environment(AppState.self) private var appState
     @Environment(PlannerStore.self) private var store
     @Environment(AppSettings.self) private var settings
@@ -10,22 +11,40 @@ struct RootView: View {
     var body: some View {
         @Bindable var appState = appState
         VStack(spacing: 0) {
+            HStack(spacing: 0) {
+            if showSidebar {
+                AppSidebar()
+                    .frame(width: Theme.appSidebarWidth)
+                    .transition(.move(edge: .leading))
+            }
             Group {
-                if appState.viewingPartnerID != nil {
+                if appState.viewMode == .meetings {
+                    // Transcripts are mine too; they never travel to a partner.
+                    MeetingsPage()
+                } else if appState.viewMode == .projects {
+                    // Projects are always mine; they never travel to a partner.
+                    ProjectsView()
+                } else if appState.viewMode == .inbox {
+                    // So is mail: a partner's file never carries it.
+                    InboxView()
+                } else if appState.viewingPartnerID != nil {
                     PartnerView()
                 } else {
                     switch appState.viewMode {
                     case .day: DayView()
                     case .week: WeekView()
+                    case .projects, .inbox, .meetings: EmptyView()
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             FooterBar()
         }
         .background(Theme.canvas)
         .preferredColorScheme(settings.appearance.colorScheme)
         .sheet(isPresented: $appState.showShortcutHelp) { ShortcutHelpView() }
+        .sheet(isPresented: $appState.showWeeklyReview) { WeeklyReviewView() }
         .modifier(RootDialogs())
         .modifier(RootLifecycle())
     }
@@ -126,6 +145,7 @@ private struct RootLifecycle: ViewModifier {
             .onChange(of: appState.today, initial: true) {
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                 store.rollOverTasks(into: appState.today)
+                store.carryOverWeek(into: appState.calendar.startOfWeek(containing: appState.today))
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in appState.refreshToday() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.flush(); sharing.publishNow() }
@@ -148,6 +168,8 @@ struct PageHeader<Title: View>: View {
     @Environment(AppState.self) private var appState
     @Environment(SharingService.self) private var sharing
     var bottomPadding: CGFloat = 14
+    /// The previous / next arrows; off on pages that aren't tied to a date (Projects, Inbox).
+    var showsNavigation = true
     @ViewBuilder let title: Title
 
     var body: some View {
@@ -155,24 +177,25 @@ struct PageHeader<Title: View>: View {
         let _ = sharing.revision
         HStack(alignment: .center, spacing: 14) {
             title
-            HStack(spacing: 2) {
-                Button { appState.goPrevious() } label: { Image(systemName: "chevron.left") }
-                    .buttonStyle(IconButtonStyle())
-                    .help(appState.viewMode == .day ? "Previous day (J)" : "Previous week (J)")
-                    .accessibilityLabel(appState.viewMode == .day ? "Previous day" : "Previous week")
-                Button { appState.goNext() } label: { Image(systemName: "chevron.right") }
-                    .buttonStyle(IconButtonStyle())
-                    .help(appState.viewMode == .day ? "Next day (K)" : "Next week (K)")
-                    .accessibilityLabel(appState.viewMode == .day ? "Next day" : "Next week")
+            if showsNavigation {
+                HStack(spacing: 2) {
+                    Button { appState.goPrevious() } label: { Image(systemName: "chevron.left") }
+                        .buttonStyle(IconButtonStyle())
+                        .help(appState.viewMode == .day ? "Previous day (J)" : "Previous week (J)")
+                        .accessibilityLabel(appState.viewMode == .day ? "Previous day" : "Previous week")
+                    Button { appState.goNext() } label: { Image(systemName: "chevron.right") }
+                        .buttonStyle(IconButtonStyle())
+                        .help(appState.viewMode == .day ? "Next day (K)" : "Next week (K)")
+                        .accessibilityLabel(appState.viewMode == .day ? "Next day" : "Next week")
+                }
             }
 
             Spacer(minLength: 16)
 
-            if !sharing.partners.isEmpty {
+            if !sharing.partners.isEmpty && appState.viewMode.isDated {
                 DeskSwitcher(partners: sharing.partners,
                              selection: Binding(get: { appState.viewingPartnerID }, set: { appState.showPartner($0) }))
             }
-            ViewModeSwitcher(mode: Binding(get: { appState.viewMode }, set: { appState.show($0) }))
         }
         .padding(.horizontal, Theme.margin)
         .padding(.top, Theme.headerTop)
@@ -185,6 +208,7 @@ struct PageHeader<Title: View>: View {
 struct FooterBar: View {
     @Environment(PlannerStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @Environment(VoiceController.self) private var voice
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -198,6 +222,10 @@ struct FooterBar: View {
 
             SaveIndicator(state: store.saveState)
                 .frame(minWidth: 90, alignment: .trailing)
+
+            if VoiceController.isSupported {
+                VoiceFooterControls()
+            }
 
             Button { settings.shadeElapsed.toggle() } label: {
                 Image(systemName: settings.shadeElapsed ? "pencil.and.scribble" : "pencil.slash")
@@ -304,5 +332,52 @@ struct DeskSwitcher: View {
             )
             .help(id == nil ? "My desk" : "\(label)’s desk (⇧⌘P switches)")
             .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+}
+
+/// Footer mic (talk to Claude) and record (meeting) buttons; a live timer while recording.
+struct VoiceFooterControls: View {
+    @Environment(VoiceController.self) private var voice
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if voice.isRecordingMeeting {
+                Button { voice.stopMeeting() } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(Theme.danger).frame(width: 7, height: 7)
+                        if let start = voice.meetingStartedAt {
+                            TimelineView(.periodic(from: start, by: 1)) { ctx in
+                                Text(TranscriptFormatter.clock(ctx.date.timeIntervalSince(start))).monospacedDigit()
+                            }
+                        } else {
+                            Text("Starting…")
+                        }
+                        Image(systemName: "stop.fill").font(.system(size: 9))
+                    }
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.danger)
+                }
+                .buttonStyle(IconButtonStyle())
+                .help("Stop recording and save the transcript")
+                .accessibilityLabel("Stop recording the meeting")
+            } else {
+                Button { voice.startMeeting() } label: { Image(systemName: "record.circle") }
+                    .buttonStyle(IconButtonStyle())
+                    .disabled(voice.phase != .idle)
+                    .help("Record and transcribe a meeting (your mic and the call's audio)")
+                    .accessibilityLabel("Record a meeting")
+                    .accessibilityIdentifier("toolbar.recordMeeting")
+            }
+
+            Button { voice.toggleDictation() } label: {
+                Image(systemName: voice.isDictating ? "mic.fill" : "mic")
+                    .foregroundStyle(voice.isDictating ? Theme.danger : Theme.inkMuted)
+            }
+            .buttonStyle(IconButtonStyle())
+            .disabled(voice.isRecordingMeeting)
+            .help(voice.isDictating ? "Send to Claude" : voice.shortcutDisplay.isEmpty ? "Talk to Claude" : "Talk to Claude (or press \(voice.shortcutDisplay) in any app to dictate)")
+            .accessibilityLabel(voice.isDictating ? "Send dictation to Claude" : "Talk to Claude")
+            .accessibilityIdentifier("toolbar.dictate")
+        }
     }
 }

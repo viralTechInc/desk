@@ -15,6 +15,15 @@ struct SettingsView: View {
             SharingSettingsView()
                 .tabItem { Label("Sharing", systemImage: "person.2") }
                 .tag("sharing")
+            AccountsSettingsView()
+                .tabItem { Label("Accounts", systemImage: "envelope") }
+                .tag("accounts")
+            AISettingsView()
+                .tabItem { Label("AI", systemImage: "sparkles") }
+                .tag("ai")
+            VoiceSettingsView()
+                .tabItem { Label("Voice", systemImage: "mic") }
+                .tag("voice")
         }
         .frame(width: 520, height: 520)
         .preferredColorScheme(settings.appearance.colorScheme)
@@ -71,7 +80,7 @@ struct GeneralSettingsView: View {
                     Button("Export Backup…") { actions.exportBackup() }
                     Button("Import Backup…") { actions.importBackup() }
                 }
-                Text("Desk stores everything on this Mac. Nothing is sent anywhere. A JSON backup contains all notes, blocks and routines.")
+                Text("Desk stores everything on this Mac. The only network use is the Gmail accounts you connect under Accounts, and the weekly review's check step when Claude is chosen in the AI tab. A JSON backup contains all notes, blocks, routines, projects and reviews (mail stays in its own cache, Mail.sqlite).")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

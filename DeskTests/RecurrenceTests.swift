@@ -118,20 +118,57 @@ struct OverlapLayoutTests {
     }
 
     @Test func overlappingEventsSplitColumns() {
-        let laid = OverlapLayout.layout([occ("a", 480, 600), occ("b", 510, 570), occ("c", 600, 660)])
+        let laid = OverlapLayout.layout([occ("a", 480, 600), occ("b", 540, 660), occ("c", 660, 720)])
         let byTitle = Dictionary(uniqueKeysWithValues: laid.map { ($0.event.title, $0) })
         #expect(byTitle["a"]!.columnCount == 2 && byTitle["a"]!.column == 0)
         #expect(byTitle["b"]!.columnCount == 2 && byTitle["b"]!.column == 1)
         #expect(byTitle["c"]!.columnCount == 1)
+        #expect(laid.allSatisfy { $0.depth == 0 && !$0.isContainer })
+    }
+
+    @Test func containedEventsNestInsteadOfSplitting() {
+        let laid = OverlapLayout.layout([occ("Work", 480, 1020), occ("Call", 600, 660), occ("Lunch", 720, 780)])
+        let byTitle = Dictionary(uniqueKeysWithValues: laid.map { ($0.event.title, $0) })
+        #expect(byTitle["Work"]!.columnCount == 1 && byTitle["Work"]!.isContainer && byTitle["Work"]!.depth == 0)
+        #expect(byTitle["Call"]!.columnCount == 1 && byTitle["Call"]!.depth == 1 && !byTitle["Call"]!.isContainer)
+        #expect(byTitle["Lunch"]!.columnCount == 1 && byTitle["Lunch"]!.depth == 1)
+        let work = OverlapLayout.horizontalFrame(of: byTitle["Work"]!, inner: 200)
+        let call = OverlapLayout.horizontalFrame(of: byTitle["Call"]!, inner: 200)
+        #expect(work.x == 0 && work.width == 200)
+        #expect(call.x == OverlapLayout.nestInset && call.width == 200 - 2 * OverlapLayout.nestInset)
+    }
+
+    @Test func peersInsideAContainerStillShareTheWidth() {
+        let laid = OverlapLayout.layout([occ("Work", 480, 1020), occ("a", 600, 660), occ("b", 630, 690)])
+        let byTitle = Dictionary(uniqueKeysWithValues: laid.map { ($0.event.title, $0) })
+        #expect(byTitle["Work"]!.columnCount == 1)
+        #expect(byTitle["a"]!.columnCount == 2 && byTitle["a"]!.column == 0 && byTitle["a"]!.depth == 1)
+        #expect(byTitle["b"]!.columnCount == 2 && byTitle["b"]!.column == 1 && byTitle["b"]!.depth == 1)
+    }
+
+    @Test func identicalSpansArePeersNotNesting() {
+        let laid = OverlapLayout.layout([occ("a", 480, 540), occ("b", 480, 540)])
+        #expect(laid.allSatisfy { $0.columnCount == 2 && $0.depth == 0 && !$0.isContainer })
+    }
+
+    @Test func nestedContainersStack() {
+        let laid = OverlapLayout.layout([occ("Work", 480, 1020), occ("Focus", 540, 720), occ("Call", 600, 630)])
+        let byTitle = Dictionary(uniqueKeysWithValues: laid.map { ($0.event.title, $0) })
+        #expect(byTitle["Work"]!.depth == 0 && byTitle["Work"]!.isContainer)
+        #expect(byTitle["Focus"]!.depth == 1 && byTitle["Focus"]!.isContainer)
+        #expect(byTitle["Call"]!.depth == 2 && !byTitle["Call"]!.isContainer)
+        let call = OverlapLayout.horizontalFrame(of: byTitle["Call"]!, inner: 200)
+        #expect(call.x == 2 * OverlapLayout.nestInset && call.width == 200 - 4 * OverlapLayout.nestInset)
     }
 
     @Test func threeWayOverlapAndReuse() {
+        // "a" contains the others, so it is a band behind them; b, c and d share the width.
         let laid = OverlapLayout.layout([occ("a", 480, 720), occ("b", 480, 540), occ("c", 540, 600), occ("d", 500, 560)])
         let byTitle = Dictionary(uniqueKeysWithValues: laid.map { ($0.event.title, $0) })
-        #expect(byTitle["a"]!.columnCount == 3)
-        #expect(byTitle["b"]!.column == 1)
-        #expect(byTitle["d"]!.column == 2)
-        #expect(byTitle["c"]!.column == 1) // reuses b's column after b ends
+        #expect(byTitle["a"]!.columnCount == 1 && byTitle["a"]!.isContainer)
+        #expect(byTitle["b"]!.column == 0 && byTitle["b"]!.columnCount == 2 && byTitle["b"]!.depth == 1)
+        #expect(byTitle["d"]!.column == 1 && byTitle["d"]!.columnCount == 2)
+        #expect(byTitle["c"]!.column == 0 && byTitle["c"]!.columnCount == 2) // reuses b's column after b ends
     }
 
     @Test func shortBlocksNeverCoverTheNextOne() {

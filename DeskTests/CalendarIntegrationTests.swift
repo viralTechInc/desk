@@ -95,12 +95,20 @@ struct CalendarIntegrationTests {
         #expect(entries[1].isExternal)
     }
 
-    @Test func mixedOverlapLaysOutSideBySide() {
+    @Test func meetingInsideABlockNestsOnTop() {
         let entries = ScheduleMerger.timedEntries(blocks: [block("Deep work", 480, 720)], external: [ext("Standup", 540, 570)])
         let laid = OverlapLayout.layout(entries)
-        #expect(laid.allSatisfy { $0.columnCount == 2 })
+        #expect(laid.allSatisfy { $0.columnCount == 1 })
+        #expect(laid.first { $0.item.title == "Deep work" }?.isContainer == true)
+        #expect(laid.first { $0.item.title == "Standup" }?.depth == 1)
+    }
+
+    @Test func meetingCrossingABlockEdgeSharesTheWidth() {
+        let entries = ScheduleMerger.timedEntries(blocks: [block("Deep work", 480, 720)], external: [ext("Lunch", 690, 750)])
+        let laid = OverlapLayout.layout(entries)
+        #expect(laid.allSatisfy { $0.columnCount == 2 && $0.depth == 0 })
         #expect(laid.first { $0.item.title == "Deep work" }?.column == 0)
-        #expect(laid.first { $0.item.title == "Standup" }?.column == 1)
+        #expect(laid.first { $0.item.title == "Lunch" }?.column == 1)
     }
 
     @Test func menuBarPrefersMeetingOverOverlappingBlock() {

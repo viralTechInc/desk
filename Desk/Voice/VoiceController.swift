@@ -1,0 +1,435 @@
+import AppKit
+import Observation
+import Speech
+
+/// One audio stream being turned into text (lets the controller hold transcribers without
+/// tying the whole class to macOS 26).
+protocol SpeechStream: AnyObject, Sendable {
+    func append(_ buffer: AVAudioPCMBuffer)
+    func finish() async
+    func cancel() async
+}
+
+@available(macOS 26, *)
+extension LiveTranscriber: SpeechStream {}
+
+/// Desk's voice features:
+/// - **Dictation**: both ⌘ keys (or ⌃⌥D) from any app start on-device dictation; press again,
+///   or hold and let go, and the words are pasted into the text box you're typing in (or the
+///   Claude app, per Settings). The mic button in Desk always sends to Claude.
+/// - **Meeting recording**: the microphone ("Me") and the Mac's audio ("Them") transcribed
+///   side by side, saved as a transcript on the calendar event happening now.
+@MainActor
+@Observable
+final class VoiceController {
+    enum Phase: Equatable {
+        case idle
+        case preparingDictation, dictating
+        case preparingMeeting, recording
+        case finishing
+    }
+
+    struct Notice: Equatable {
+        enum Kind { case info, success, warning }
+        var text: String
+        var kind: Kind = .info
+        /// A transcript the notice can open.
+        var meetingID: UUID?
+    }
+
+    private(set) var phase: Phase = .idle { didSet { updateHUD() } }
+    /// Dictation: the words that won't change any more, then the ones still settling.
+    private(set) var dictatedText = ""
+    private(set) var partialText = ""
+    /// Meeting: what's been said so far and by whom, plus each side's unsettled words.
+    private(set) var meetingTitle = ""
+    private(set) var meetingStartedAt: Date?
+    private(set) var meetingSegments: [TranscriptSegment] = []
+    private(set) var meetingPartial: [Speaker: String] = [:]
+    /// Set when the Mac's audio couldn't be recorded, so only the microphone is.
+    private(set) var micOnlyReason: String?
+    private(set) var notice: Notice? { didSet { updateHUD() } }
+
+    var isDictating: Bool { phase == .preparingDictation || phase == .dictating }
+    var isRecordingMeeting: Bool { phase == .preparingMeeting || phase == .recording }
+
+    /// The dictation keys, for hints ("⌘+⌘"); empty when they're off.
+    var shortcutDisplay: String { settings.dictationTrigger.display }
+    /// Where the words being dictated right now will go.
+    private(set) var sendsToClaude = true
+
+    @ObservationIgnored private let store: PlannerStore
+    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored private let appState: AppState
+    @ObservationIgnored private let calendarService: CalendarService
+    @ObservationIgnored private let dictateKey = GlobalHotKey(.dictate)
+    @ObservationIgnored private let escapeKey = GlobalHotKey(.escape)
+    @ObservationIgnored private let commandChord = CommandChordMonitor()
+    /// The app that was in front when dictation started (where the words get pasted).
+    @ObservationIgnored private var pasteTarget: NSRunningApplication?
+    @ObservationIgnored private var trustPoll: Task<Void, Never>?
+    @ObservationIgnored private lazy var hud = VoiceHUDPanel(voice: self)
+    @ObservationIgnored private var mic: MicrophoneCapture?
+    @ObservationIgnored private var systemAudio: SystemAudioCapture?
+    @ObservationIgnored private var streams: [Speaker: any SpeechStream] = [:]
+    @ObservationIgnored private var eventTasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var meetingEventID: String?
+    @ObservationIgnored private var keyDownAt: Date?
+    @ObservationIgnored private var startedByThisPress = false
+    /// A stop asked for while still starting up; applied once the microphone is live.
+    @ObservationIgnored private var pendingStop: Bool?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+
+    init(store: PlannerStore, settings: AppSettings, appState: AppState, calendarService: CalendarService) {
+        self.store = store
+        self.settings = settings
+        self.appState = appState
+        self.calendarService = calendarService
+        dictateKey.onPress = { [weak self] in self?.shortcutPressed() }
+        dictateKey.onRelease = { [weak self] in self?.shortcutReleased() }
+        commandChord.onPress = { [weak self] in self?.shortcutPressed() }
+        commandChord.onRelease = { [weak self] in self?.shortcutReleased() }
+        escapeKey.onPress = { [weak self] in self?.cancel() }
+    }
+
+    /// On-device transcription is there (macOS 26+, with a speech model for some language).
+    nonisolated static var isSupported: Bool {
+        if #available(macOS 26, *) { return SpeechTranscriber.isAvailable }
+        return false
+    }
+
+    /// Turns on the dictation keys chosen in Settings (and only those). Returns false when
+    /// ⌃⌥D is already taken by another app.
+    @discardableResult
+    func applyShortcutSetting() -> Bool {
+        dictateKey.unregister()
+        commandChord.uninstall()
+        trustPoll?.cancel()
+        guard Self.isSupported else { return true }
+        switch settings.dictationTrigger {
+        case .off: return true
+        case .controlOptionD: return dictateKey.register()
+        case .bothCommands:
+            commandChord.install()
+            // Keys typed in other apps only reach Desk once Accessibility is allowed; reinstall
+            // the monitor the moment it is, so no relaunch is needed.
+            if !ClaudeHandoff.canAutoPaste {
+                trustPoll = Task { [weak self] in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(2))
+                        if ClaudeHandoff.canAutoPaste { self?.commandChord.install(); return }
+                    }
+                }
+            }
+            return true
+        }
+    }
+
+    var shortcutIsActive: Bool {
+        switch settings.dictationTrigger {
+        case .off: false
+        case .controlOptionD: dictateKey.isRegistered
+        case .bothCommands: commandChord.isInstalled
+        }
+    }
+
+    // MARK: Talk to Claude
+
+    /// The mic button and the menu: talk, and it goes to Claude.
+    func toggleDictation() { toggleDictation(viaShortcut: false) }
+
+    private func toggleDictation(viaShortcut: Bool) {
+        switch phase {
+        case .idle:
+            sendsToClaude = !viaShortcut || settings.dictationDestination == .claude
+            pasteTarget = sendsToClaude ? nil : NSWorkspace.shared.frontmostApplication
+            startDictation()
+        case .preparingDictation, .dictating: finishDictation(send: true)
+        case .preparingMeeting, .recording: show(Notice(text: "Stop the meeting recording before talking to Claude.", kind: .warning))
+        case .finishing: break
+        }
+    }
+
+    private func startDictation() {
+        guard phase == .idle else { return }
+        dictatedText = ""
+        partialText = ""
+        pendingStop = nil
+        notice = nil
+        phase = .preparingDictation
+        escapeKey.register()
+        Task {
+            do {
+                guard await MicrophoneCapture.requestAccess() else { throw VoiceError.microphoneDenied }
+                let stream = try await startStream(for: .me) { event in self.handleDictation(event) }
+                guard phase == .preparingDictation else { await stream.cancel(); return }
+                let mic = MicrophoneCapture()
+                try mic.start { buffer in stream.append(buffer) }
+                self.mic = mic
+                phase = .dictating
+                if let send = pendingStop { finishDictation(send: send) }
+            } catch {
+                await tearDown()
+                phase = .idle
+                show(Notice(text: error.localizedDescription, kind: .warning))
+            }
+        }
+    }
+
+    /// Stops listening; with `send`, the words go where they were headed.
+    func finishDictation(send: Bool) {
+        if phase == .preparingDictation { pendingStop = send; if !send { cancelStartup() }; return }
+        guard phase == .dictating else { return }
+        phase = .finishing
+        Task {
+            mic?.stop()
+            await streams[.me]?.finish()
+            await drainEvents()
+            let text = TranscriptFormatter.joinDictation([dictatedText, partialText])
+            await tearDown()
+            dictatedText = ""
+            partialText = ""
+            phase = .idle
+            guard send else { return }
+            guard !text.isEmpty else { show(Notice(text: "Didn't catch anything.", kind: .info)); return }
+            if sendsToClaude {
+                await deliverToClaude(text)
+            } else {
+                await pasteWhereTyping(text)
+            }
+        }
+    }
+
+    private func pasteWhereTyping(_ text: String) async {
+        let target = pasteTarget
+        pasteTarget = nil
+        switch await ClaudeHandoff.pasteWhereTyping(text, in: target) {
+        case .pasted: show(Notice(text: "Pasted.", kind: .success))
+        case .copied, .noClaude:
+            show(Notice(text: ClaudeHandoff.canAutoPaste
+                        ? "Copied. Click into a text box and press ⌘V."
+                        : "Copied. Press ⌘V to paste (or let Desk paste for you in Settings → Voice).", kind: .info))
+        }
+    }
+
+    /// Sends text to the Claude app and says how it went.
+    func deliverToClaude(_ text: String) async {
+        switch await ClaudeHandoff.deliver(text) {
+        case .pasted: show(Notice(text: "Pasted in Claude.", kind: .success))
+        case .copied: show(Notice(text: "Copied. Press ⌘V in Claude (or let Desk paste for you in Settings → Voice).", kind: .info))
+        case .noClaude: show(Notice(text: "Claude isn't installed. The text is on your clipboard.", kind: .warning))
+        }
+    }
+
+    private func handleDictation(_ event: TranscriptionEvent) {
+        switch event {
+        case .partial(let text): partialText = text
+        case .final(let text, _, _): dictatedText = TranscriptFormatter.joinDictation([dictatedText, text])
+        }
+    }
+
+    // MARK: Meetings
+
+    /// Starts recording. With no event given, the calendar meeting happening now (if any)
+    /// is the one the transcript belongs to.
+    func startMeeting(_ event: ExternalEvent? = nil) {
+        guard phase == .idle else {
+            if isRecordingMeeting { show(Notice(text: "Already recording.", kind: .info)) }
+            return
+        }
+        let event = event ?? currentCalendarMeeting()
+        meetingEventID = event?.eventIdentifier
+        meetingTitle = event?.displayTitle ?? "Meeting at \(Date().formatted(date: .omitted, time: .shortened))"
+        meetingSegments = []
+        meetingPartial = [:]
+        micOnlyReason = nil
+        notice = nil
+        phase = .preparingMeeting
+        Task {
+            do {
+                guard await MicrophoneCapture.requestAccess() else { throw VoiceError.microphoneDenied }
+                let me = try await startStream(for: .me) { event in self.handleMeeting(event, from: .me) }
+                if settings.recordSystemAudio { await startSystemAudio() }
+                guard phase == .preparingMeeting else { await tearDown(); return }
+                let mic = MicrophoneCapture()
+                try mic.start { buffer in me.append(buffer) }
+                self.mic = mic
+                meetingStartedAt = Date()
+                phase = .recording
+            } catch {
+                await tearDown()
+                phase = .idle
+                show(Notice(text: error.localizedDescription, kind: .warning))
+            }
+        }
+    }
+
+    private func startSystemAudio() async {
+        do {
+            let them = try await startStream(for: .them) { [weak self] event in self?.handleMeeting(event, from: .them) }
+            let capture = SystemAudioCapture()
+            do {
+                try await capture.start { buffer in them.append(buffer) }
+                systemAudio = capture
+            } catch {
+                await them.cancel()
+                streams[.them] = nil
+                micOnlyReason = "Recording your microphone only: Desk isn't allowed to record the Mac's audio. Turn it on in System Settings → Privacy & Security → Screen & System Audio Recording, then start again."
+            }
+        } catch {
+            micOnlyReason = "Recording your microphone only: \(error.localizedDescription)"
+        }
+    }
+
+    /// Stops recording and saves the transcript.
+    func stopMeeting() {
+        if phase == .preparingMeeting { cancelStartup(); return }
+        guard phase == .recording else { return }
+        phase = .finishing
+        Task {
+            mic?.stop()
+            await systemAudio?.stop()
+            for stream in streams.values { await stream.finish() }
+            await drainEvents()
+            // Words still settling when the recording stopped are kept too.
+            let end = Date().timeIntervalSince(meetingStartedAt ?? Date())
+            for (speaker, text) in meetingPartial where !text.isEmpty {
+                meetingSegments.append(TranscriptSegment(speaker: speaker, start: end, end: end, text: text))
+            }
+            let transcript = TranscriptFormatter.text(meetingSegments)
+            let startedAt = meetingStartedAt ?? Date()
+            await tearDown()
+            phase = .idle
+            meetingStartedAt = nil
+            meetingPartial = [:]
+            guard !transcript.isEmpty else { show(Notice(text: "Nothing was heard, so nothing was saved.", kind: .info)); return }
+            let saved = store.addMeeting(title: meetingTitle, eventIdentifier: meetingEventID, startedAt: startedAt,
+                                         endedAt: Date(), transcript: transcript)
+            show(Notice(text: "Transcript saved: \(saved.title).", kind: .success, meetingID: saved.id))
+        }
+    }
+
+    private func handleMeeting(_ event: TranscriptionEvent, from speaker: Speaker) {
+        switch event {
+        case .partial(let text): meetingPartial[speaker] = text
+        case .final(let text, let start, let end):
+            meetingSegments.append(TranscriptSegment(speaker: speaker, start: start, end: end, text: text))
+        }
+    }
+
+    /// The timed calendar event under the clock right now, preferring one with a call link.
+    func currentCalendarMeeting(now: Date = Date()) -> ExternalEvent? {
+        let cal = appState.calendar
+        let today = cal.today(now: now)
+        let minute = cal.minutesFromMidnight(now)
+        let candidates = calendarService.events(in: today...today, calendar: cal)
+            .filter { !$0.isAllDay && $0.origin == .calendar && $0.startMinutes - 5 <= minute && minute < $0.endMinutes }
+        return candidates.first(where: { $0.conference != nil }) ?? candidates.first
+    }
+
+    // MARK: Shared
+
+    /// Esc while dictating, or the HUD's cancel: stop without sending or saving anything.
+    func cancel() {
+        switch phase {
+        case .preparingDictation, .preparingMeeting: cancelStartup()
+        case .dictating:
+            finishDictation(send: false)
+        case .recording, .idle, .finishing: break
+        }
+    }
+
+    func dismissNotice() { notice = nil }
+
+    func openNoticeMeeting() {
+        guard let id = notice?.meetingID else { return }
+        notice = nil
+        appState.showMeetings(selecting: id)
+        NSApp.activate()
+    }
+
+    private func cancelStartup() {
+        phase = .idle
+        Task { await tearDown() }
+    }
+
+    private func startStream(for speaker: Speaker,
+                             onEvent: @escaping @MainActor (TranscriptionEvent) -> Void) async throws -> any SpeechStream {
+        guard #available(macOS 26, *) else { throw VoiceError.unavailable }
+        let transcriber = try await LiveTranscriber.make(locale: settings.voiceLanguage.locale)
+        let (events, continuation) = AsyncStream<TranscriptionEvent>.makeStream()
+        // One consumer per stream keeps the events in order.
+        eventTasks.append(Task { @MainActor in
+            for await event in events { onEvent(event) }
+        })
+        try await transcriber.start { event in continuation.yield(event) }
+        streams[speaker] = transcriber
+        finishers.append { continuation.finish() }
+        return transcriber
+    }
+
+    @ObservationIgnored private var finishers: [() -> Void] = []
+
+    /// Lets the last events through after the transcribers finished.
+    private func drainEvents() async {
+        finishers.forEach { $0() }
+        finishers = []
+        for task in eventTasks { await task.value }
+        eventTasks = []
+    }
+
+    private func tearDown() async {
+        mic?.stop()
+        mic = nil
+        await systemAudio?.stop()
+        systemAudio = nil
+        for stream in streams.values { await stream.cancel() }
+        streams = [:]
+        finishers.forEach { $0() }
+        finishers = []
+        eventTasks.forEach { $0.cancel() }
+        eventTasks = []
+        pendingStop = nil
+        escapeKey.unregister()
+    }
+
+    private func show(_ notice: Notice) {
+        self.notice = notice
+        noticeTask?.cancel()
+        let seconds: Double = notice.meetingID != nil || notice.kind == .warning ? 7 : 3.5
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, self?.notice == notice else { return }
+            self?.notice = nil
+        }
+    }
+
+    // MARK: Shortcut (press to start, press again to send; or hold, talk, let go)
+
+    private func shortcutPressed() {
+        guard keyDownAt == nil else { return } // key repeat
+        keyDownAt = Date()
+        startedByThisPress = phase == .idle
+        toggleDictation(viaShortcut: true)
+    }
+
+    private func shortcutReleased() {
+        defer { keyDownAt = nil; startedByThisPress = false }
+        guard startedByThisPress, let at = keyDownAt, Date().timeIntervalSince(at) > 0.6 else { return }
+        finishDictation(send: true)
+    }
+
+    #if DEBUG
+    /// Screenshot runs: shows the listening strip with some words, no microphone involved.
+    func debugPreviewDictation(_ text: String) {
+        let words = text.split(separator: " ")
+        dictatedText = words.dropLast(3).joined(separator: " ")
+        partialText = words.suffix(3).joined(separator: " ")
+        phase = .dictating
+    }
+    #endif
+
+    private func updateHUD() {
+        hud.setVisible(phase != .idle || notice != nil)
+    }
+}

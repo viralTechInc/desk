@@ -43,6 +43,10 @@ struct WeekHeading: View {
             if days.contains(appState.today) {
                 Text("This week").font(Theme.caption).foregroundStyle(Theme.inkMuted)
             }
+            Button("Review the week") { appState.openWeeklyReview() }
+                .buttonStyle(QuietButtonStyle())
+                .help("Look back at the week and set up the next one (⇧⌘R)")
+                .accessibilityIdentifier("week.review")
         }
     }
 }

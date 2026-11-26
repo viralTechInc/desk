@@ -68,6 +68,10 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # The unit-test host is the app itself; a scratch store keeps it off the real planner.
+      # (UI tests set their own per-test scratch store on the launched app.)
+      environmentVariables:
+        DESK_SCRATCH_STORE: unit-tests
       targets:
         - DeskTests
         - DeskUITests

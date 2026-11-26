@@ -21,6 +21,74 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which model thinks about the week in the weekly review.
+enum AIProvider: String, CaseIterable, Identifiable {
+    case apple, claude
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .apple: "Apple Intelligence on this Mac"
+        case .claude: "Claude, with your own API key"
+        }
+    }
+}
+
+/// The language Desk transcribes speech in (one at a time; the on-device model is per language).
+enum VoiceLanguage: String, CaseIterable, Identifiable {
+    case system, englishUS = "en-US", englishCA = "en-CA", frenchCA = "fr-CA", frenchFR = "fr-FR"
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .system: "Same as the Mac (\(Locale.current.localizedString(forIdentifier: Locale.current.identifier) ?? Locale.current.identifier))"
+        case .englishUS: "English (US)"
+        case .englishCA: "English (Canada)"
+        case .frenchCA: "Français (Canada)"
+        case .frenchFR: "Français (France)"
+        }
+    }
+    var locale: Locale { self == .system ? Locale.current : Locale(identifier: rawValue) }
+}
+
+/// The keys that start dictation from any app.
+enum DictationTrigger: String, CaseIterable, Identifiable {
+    /// Left ⌘ and right ⌘ together (needs Accessibility to see keys typed in other apps).
+    case bothCommands = "commands"
+    /// ⌃⌥D, a regular hot key (no permission needed).
+    case controlOptionD = "ctrlOptD"
+    case off
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .bothCommands: "Both ⌘ keys together"
+        case .controlOptionD: "⌃⌥D"
+        case .off: "Off"
+        }
+    }
+    /// Short form for hints ("⌘+⌘ send").
+    var display: String {
+        switch self {
+        case .bothCommands: "⌘+⌘"
+        case .controlOptionD: "⌃⌥D"
+        case .off: ""
+        }
+    }
+}
+
+/// Where dictated words go.
+enum DictationDestination: String, CaseIterable, Identifiable {
+    /// The text box with the cursor, in whatever app was in front when you started.
+    case whereTyping = "typing"
+    /// The Claude app's message box, wherever you were.
+    case claude
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .whereTyping: "The text box I'm typing in"
+        case .claude: "The Claude app"
+        }
+    }
+}
+
 /// Minimal user preferences, persisted in UserDefaults.
 @MainActor
 @Observable
@@ -47,6 +115,41 @@ final class AppSettings {
     var hourHeight: Double { didSet { defaults.set(hourHeight, forKey: Keys.hourHeight) } }
     /// Pencil-hatch the hours and days that have passed and grey out their blocks.
     var shadeElapsed: Bool { didSet { defaults.set(shadeElapsed, forKey: Keys.shadeElapsed) } }
+    var aiProvider: AIProvider { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
+    var claudeModel: String { didSet { defaults.set(claudeModel, forKey: Keys.claudeModel) } }
+    var voiceLanguage: VoiceLanguage { didSet { defaults.set(voiceLanguage.rawValue, forKey: Keys.voiceLanguage) } }
+    /// The keys that start and stop dictation from any app.
+    var dictationTrigger: DictationTrigger { didSet { defaults.set(dictationTrigger.rawValue, forKey: Keys.dictationTrigger) } }
+    /// Where dictation started with those keys ends up.
+    var dictationDestination: DictationDestination { didSet { defaults.set(dictationDestination.rawValue, forKey: Keys.dictationDestination) } }
+    /// Record the Mac's audio (the other people on a call) as well as the microphone.
+    var recordSystemAudio: Bool { didSet { defaults.set(recordSystemAudio, forKey: Keys.recordSystemAudio) } }
+    /// Whether a Claude key sits in the keychain; the key itself is read only when a request goes out.
+    private(set) var claudeKeyPresent: Bool
+
+    static let claudeKeyAccount = "claude-api-key"
+
+    /// Stores (or, with nil / blank, removes) the Claude key in the keychain.
+    func setClaudeKey(_ key: String?) {
+        if let key, !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Keychain.write(key, account: Self.claudeKeyAccount)
+        } else {
+            Keychain.delete(Self.claudeKeyAccount)
+        }
+        claudeKeyPresent = Keychain.read(Self.claudeKeyAccount) != nil
+    }
+
+    /// The advisor behind the weekly review's check step, or nil when none can run right now.
+    func makeAdvisor() -> (any WeekAdvisor)? {
+        switch aiProvider {
+        case .claude:
+            guard let key = Keychain.read(Self.claudeKeyAccount) else { return nil }
+            let model = claudeModel.trimmingCharacters(in: .whitespaces)
+            return ClaudeWeekAdvisor(client: ClaudeClient(apiKey: key, model: model.isEmpty ? ClaudeClient.defaultModel : model))
+        case .apple:
+            return AppleWeekAdvisor.isAvailable ? AppleWeekAdvisor() : nil
+        }
+    }
 
     enum Keys {
         static let appearance = "appearance"
@@ -56,6 +159,12 @@ final class AppSettings {
         static let showIntentions = "showWeeklyIntentions"
         static let hourHeight = "hourHeight"
         static let shadeElapsed = "shadeElapsed"
+        static let aiProvider = "ai.provider"
+        static let claudeModel = "ai.claudeModel"
+        static let voiceLanguage = "voice.language"
+        static let dictationTrigger = "voice.trigger"
+        static let dictationDestination = "voice.destination"
+        static let recordSystemAudio = "voice.recordSystemAudio"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -70,6 +179,13 @@ final class AppSettings {
         showWeeklyIntentions = defaults.object(forKey: Keys.showIntentions) as? Bool ?? true
         hourHeight = defaults.object(forKey: Keys.hourHeight) as? Double ?? 0
         shadeElapsed = defaults.object(forKey: Keys.shadeElapsed) as? Bool ?? true
+        aiProvider = AIProvider(rawValue: defaults.string(forKey: Keys.aiProvider) ?? "") ?? .apple
+        claudeModel = defaults.string(forKey: Keys.claudeModel) ?? ClaudeClient.defaultModel
+        claudeKeyPresent = Keychain.read(Self.claudeKeyAccount) != nil
+        voiceLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.voiceLanguage) ?? "") ?? .system
+        dictationTrigger = DictationTrigger(rawValue: defaults.string(forKey: Keys.dictationTrigger) ?? "") ?? .bothCommands
+        dictationDestination = DictationDestination(rawValue: defaults.string(forKey: Keys.dictationDestination) ?? "") ?? .whereTyping
+        recordSystemAudio = defaults.object(forKey: Keys.recordSystemAudio) as? Bool ?? true
     }
 
     /// Minimum hour height when fitting; below this the grid scrolls instead.

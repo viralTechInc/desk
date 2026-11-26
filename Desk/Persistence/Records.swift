@@ -37,23 +37,32 @@ struct WeekRecord: Codable, Hashable, Sendable {
     var intentions: [String]
     var brainDump: String
     var tasks: [TaskItem]
+    /// The earlier week whose brain dump was carried into this one, once that has happened.
+    var carriedFrom: LocalDate?
+    /// The end-of-week review written about this week.
+    var review: WeekReview?
     var updatedAt: Date
 
-    init(weekStart: LocalDate, intentions: [String], brainDump: String = "", tasks: [TaskItem] = [], updatedAt: Date) {
+    init(weekStart: LocalDate, intentions: [String], brainDump: String = "", tasks: [TaskItem] = [],
+         carriedFrom: LocalDate? = nil, review: WeekReview? = nil, updatedAt: Date) {
         self.weekStart = weekStart
         self.intentions = intentions
         self.brainDump = brainDump
         self.tasks = tasks
+        self.carriedFrom = carriedFrom
+        self.review = review
         self.updatedAt = updatedAt
     }
 
-    // Backups written before the week brain dump / task list existed lack those keys.
+    // Backups written before the week brain dump / task list / carry-over existed lack those keys.
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         weekStart = try c.decode(LocalDate.self, forKey: .weekStart)
         intentions = try c.decode([String].self, forKey: .intentions)
         brainDump = try c.decodeIfPresent(String.self, forKey: .brainDump) ?? ""
         tasks = try c.decodeIfPresent([TaskItem].self, forKey: .tasks) ?? []
+        carriedFrom = try c.decodeIfPresent(LocalDate.self, forKey: .carriedFrom)
+        review = try c.decodeIfPresent(WeekReview.self, forKey: .review)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
     }
 }
@@ -98,7 +107,45 @@ struct OverrideRecord: Codable, Hashable, Sendable {
     var updatedAt: Date
 }
 
+struct FolderRecord: Codable, Hashable, Sendable, Identifiable {
+    var id: UUID
+    var name: String
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+struct ProjectRecord: Codable, Hashable, Sendable, Identifiable {
+    var id: UUID
+    var folderID: UUID?
+    var title: String
+    var notes: String
+    var tasks: [TaskItem]
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    /// "Untitled project" stands in for an empty title wherever the project is listed.
+    var displayTitle: String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "Untitled project" : t
+    }
+}
+
 /// Everything Desk stores, as one document.
+struct MeetingRecord: Codable, Hashable, Sendable, Identifiable {
+    var id: UUID
+    var date: LocalDate
+    var eventIdentifier: String?
+    var title: String
+    var startedAt: Date
+    var endedAt: Date
+    var transcript: String
+    var createdAt: Date
+
+    var durationMinutes: Int { max(0, Int(endedAt.timeIntervalSince(startedAt) / 60)) }
+}
+
 struct BackupDocument: Codable, Sendable {
     var app = "Desk"
     var version: Int = DeskSchema.backupVersion
@@ -109,12 +156,19 @@ struct BackupDocument: Codable, Sendable {
     var blocks: [BlockRecord]
     var rules: [RuleRecord]
     var overrides: [OverrideRecord]
+    /// Projects and their folders (absent in backups written before projects existed).
+    var folders: [FolderRecord] = []
+    var projects: [ProjectRecord] = []
+    /// Meeting transcripts (absent in backups written before recording existed). Never shared.
+    var meetings: [MeetingRecord] = []
 
     var summary: String {
         var parts: [String] = []
         parts.append("\(pages.count) daily page\(pages.count == 1 ? "" : "s")")
         parts.append("\(blocks.count) block\(blocks.count == 1 ? "" : "s")")
         parts.append("\(rules.count) routine\(rules.count == 1 ? "" : "s")")
+        if !projects.isEmpty { parts.append("\(projects.count) project\(projects.count == 1 ? "" : "s")") }
+        if !meetings.isEmpty { parts.append("\(meetings.count) meeting transcript\(meetings.count == 1 ? "" : "s")") }
         return parts.joined(separator: ", ")
     }
 
@@ -132,6 +186,26 @@ struct BackupDocument: Codable, Sendable {
     }
 }
 
+extension BackupDocument {
+    // Backups written before projects existed have no `folders` / `projects` keys. Declared in
+    // an extension so the memberwise initialiser stays available.
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        app = try c.decodeIfPresent(String.self, forKey: .app) ?? "Desk"
+        version = try c.decode(Int.self, forKey: .version)
+        exportedAt = try c.decode(Date.self, forKey: .exportedAt)
+        timeZone = try c.decode(String.self, forKey: .timeZone)
+        pages = try c.decode([PageRecord].self, forKey: .pages)
+        weeks = try c.decode([WeekRecord].self, forKey: .weeks)
+        blocks = try c.decode([BlockRecord].self, forKey: .blocks)
+        rules = try c.decode([RuleRecord].self, forKey: .rules)
+        overrides = try c.decode([OverrideRecord].self, forKey: .overrides)
+        folders = try c.decodeIfPresent([FolderRecord].self, forKey: .folders) ?? []
+        projects = try c.decodeIfPresent([ProjectRecord].self, forKey: .projects) ?? []
+        meetings = try c.decodeIfPresent([MeetingRecord].self, forKey: .meetings) ?? []
+    }
+}
+
 // MARK: - Model ↔ record mapping
 
 extension DailyPage {
@@ -146,10 +220,12 @@ extension DailyPage {
 
 extension WeeklyPage {
     var record: WeekRecord {
-        WeekRecord(weekStart: LocalDate(key: weekStartKey)!, intentions: intentions, brainDump: brainDump, tasks: tasks, updatedAt: updatedAt)
+        WeekRecord(weekStart: LocalDate(key: weekStartKey)!, intentions: intentions, brainDump: brainDump, tasks: tasks,
+                   carriedFrom: carriedFromKey.flatMap(LocalDate.init(key:)), review: review, updatedAt: updatedAt)
     }
     convenience init(record r: WeekRecord) {
-        self.init(weekStartKey: r.weekStart.key, intentions: r.intentions, brainDump: r.brainDump, tasks: r.tasks, now: r.updatedAt)
+        self.init(weekStartKey: r.weekStart.key, intentions: r.intentions, brainDump: r.brainDump, tasks: r.tasks,
+                  carriedFrom: r.carriedFrom, review: r.review, now: r.updatedAt)
     }
 }
 
@@ -217,5 +293,46 @@ extension OccurrenceOverride {
         OverrideInput(ruleID: ruleID, originalDate: LocalDate(key: originalDateKey)!, isCancelled: isCancelled,
                       date: dateKey.flatMap(LocalDate.init(key:)), title: title, startMinutes: startMinutes,
                       endMinutes: endMinutes, category: category, note: note)
+    }
+}
+
+extension ProjectFolder {
+    var record: FolderRecord {
+        FolderRecord(id: id, name: name, sortOrder: sortOrder, createdAt: createdAt, updatedAt: updatedAt)
+    }
+    convenience init(record r: FolderRecord) {
+        self.init(id: r.id, name: r.name, sortOrder: r.sortOrder, now: r.createdAt)
+        self.updatedAt = r.updatedAt
+    }
+    func apply(_ r: FolderRecord) {
+        name = r.name; sortOrder = r.sortOrder; createdAt = r.createdAt; updatedAt = r.updatedAt
+    }
+}
+
+extension Project {
+    var record: ProjectRecord {
+        ProjectRecord(id: id, folderID: folderID, title: title, notes: notes, tasks: tasks, sortOrder: sortOrder,
+                      createdAt: createdAt, updatedAt: updatedAt)
+    }
+    convenience init(record r: ProjectRecord) {
+        self.init(id: r.id, folderID: r.folderID, title: r.title, notes: r.notes, tasks: r.tasks, sortOrder: r.sortOrder, now: r.createdAt)
+        self.updatedAt = r.updatedAt
+    }
+    /// Restores where the project sits. Its text is left alone: title, notes and tasks are
+    /// edited outside transactions (like notebook pages), so an undo of a move or a folder
+    /// deletion must not revert typing done since.
+    func applyPlacement(_ r: ProjectRecord) {
+        folderID = r.folderID; sortOrder = r.sortOrder; updatedAt = r.updatedAt
+    }
+}
+
+extension MeetingNote {
+    var record: MeetingRecord {
+        MeetingRecord(id: id, date: LocalDate(key: dateKey)!, eventIdentifier: eventIdentifier, title: title,
+                      startedAt: startedAt, endedAt: endedAt, transcript: transcript, createdAt: createdAt)
+    }
+    convenience init(record r: MeetingRecord) {
+        self.init(id: r.id, dateKey: r.date.key, eventIdentifier: r.eventIdentifier, title: r.title, startedAt: r.startedAt,
+                  endedAt: r.endedAt, transcript: r.transcript, now: r.createdAt)
     }
 }

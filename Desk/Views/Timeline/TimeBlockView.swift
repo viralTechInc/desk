@@ -8,6 +8,9 @@ struct TimeBlockView: View {
     var compact = false
     /// Under ~20 pt: one tiny line, no vertical padding, so a 15-minute sliver still reads.
     var micro = false
+    /// Other blocks sit inside this one: draw it as a quiet band behind them (paler fill,
+    /// a hairline in its colour) so the blocks on top stay legible.
+    var isContainer = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -58,11 +61,11 @@ struct TimeBlockView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: micro ? .leading : .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(color.opacity(scheme == .dark ? 0.34 : 0.19))
+                .fill(color.opacity(isContainer ? (scheme == .dark ? 0.16 : 0.09) : (scheme == .dark ? 0.34 : 0.19)))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(isSelected ? color : color.opacity(0.0), lineWidth: 1.5)
+                .strokeBorder(isSelected ? color : color.opacity(isContainer ? 0.35 : 0.0), lineWidth: isSelected ? 1.5 : 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         .opacity(isDimmed ? 0.35 : 1)

@@ -2,9 +2,28 @@ import SwiftUI
 import Observation
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case day, week
+    case day, week, projects, inbox, meetings
     var id: String { rawValue }
-    var label: String { self == .day ? "Day" : "Week" }
+    var label: String {
+        switch self {
+        case .day: "Day"
+        case .week: "Week"
+        case .projects: "Projects"
+        case .inbox: "Inbox"
+        case .meetings: "Meetings"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .day: "sun.max"
+        case .week: "calendar"
+        case .projects: "folder"
+        case .inbox: "tray"
+        case .meetings: "waveform"
+        }
+    }
+    /// Pages tied to a date (previous / next move through time).
+    var isDated: Bool { self == .day || self == .week }
 }
 
 enum FocusTarget: Equatable {
@@ -38,15 +57,59 @@ final class AppState {
     /// A partner's shared desk being viewed instead of mine (`nil` = mine).
     var viewingPartnerID: String?
 
+    /// The last block copied with ⌘C, pasted with ⌘V onto the day being looked at.
+    var copiedBlock: BlockDraft?
+
+    /// The project open in the Projects view (the first one when nil).
+    var selectedProjectID: UUID?
+    /// A just-created project whose title should take the keyboard once its page shows.
+    var pendingTitleFocusProjectID: UUID?
+    /// The folder whose name is being edited inline in the sidebar.
+    var renamingFolderID: UUID?
+
+    func showProjects(selecting id: UUID? = nil) {
+        if let id { selectedProjectID = id }
+        show(.projects)
+    }
+
+    /// The message open in the Inbox reader (nothing is opened automatically: opening marks read).
+    var selectedMessageKey: MessageKey?
+    /// J / K in the Inbox: the list moves its selection by `delta` whenever `token` changes.
+    private(set) var inboxStep: (delta: Int, token: Int) = (0, 0)
+
+    func showInbox(selecting key: MessageKey? = nil) {
+        if let key { selectedMessageKey = key }
+        show(.inbox)
+    }
+
     func showPartner(_ id: String?) {
         guard id != viewingPartnerID else { return }
         viewingPartnerID = id
         dismissOverlays()
     }
 
+    /// The transcript open on the Meetings page (the newest when nil).
+    var selectedMeetingID: UUID?
+
+    func showMeetings(selecting id: UUID? = nil) {
+        if let id { selectedMeetingID = id }
+        show(.meetings)
+    }
+
     var scopePrompt: ScopePrompt?
     var seriesDeletion: EventOccurrence?
     var showShortcutHelp = false
+    /// The weekly review sheet. `reviewStartStep` / `reviewAutoCheck` let scripted runs open it
+    /// on a later step and start the check at once.
+    var showWeeklyReview = false
+    var reviewStartStep = 0
+    var reviewAutoCheck = false
+
+    func openWeeklyReview(step: Int = 0, autoCheck: Bool = false) {
+        reviewStartStep = step
+        reviewAutoCheck = autoCheck
+        showWeeklyReview = true
+    }
     /// Which Settings tab to show when the window opens ("general" or "calendars").
     var settingsTab = "general"
     /// Bumped to ask the root view to open the Settings window (SwiftUI's `openSettings`
@@ -97,10 +160,14 @@ final class AppState {
     func goToTomorrow() { select(calendar.adding(days: 1, to: today)) }
 
     func goPrevious() {
+        if viewMode == .inbox { inboxStep = (-1, inboxStep.token + 1); return }
+        guard viewMode.isDated else { return }
         select(viewMode == .day ? calendar.adding(days: -1, to: selectedDate) : calendar.adding(weeks: -1, to: selectedDate))
     }
 
     func goNext() {
+        if viewMode == .inbox { inboxStep = (1, inboxStep.token + 1); return }
+        guard viewMode.isDated else { return }
         select(viewMode == .day ? calendar.adding(days: 1, to: selectedDate) : calendar.adding(weeks: 1, to: selectedDate))
     }
 
@@ -139,11 +206,13 @@ final class AppState {
         editingIsNew = false
         selectedOccurrenceID = nil
         showShortcutHelp = false
+        renamingFolderID = nil
     }
 
     /// Esc: close whatever is open, else deselect.
     func escape() {
         if showShortcutHelp { showShortcutHelp = false; return }
+        if renamingFolderID != nil { renamingFolderID = nil; return }
         if editingOccurrenceID != nil { editingOccurrenceID = nil; editingIsNew = false; return }
         selectedOccurrenceID = nil
     }

@@ -31,6 +31,116 @@ References folder (`references/image.jpg`, `references/weekly-plan.pdf`) was **n
 - Unexplained once: in one scripted run the own file came out as `change.desk.json` (display name "change" in the
   Settings text field) — not reproduced in two identical repeats.
 
+## Unified inbox (Gmail) — 2026-11-08
+- Fourth view mode `ViewMode.inbox` (⌘4, Go menu, switcher segment); `Desk/Views/Inbox/` =
+  `InboxView` (heading with count/refresh, `MessageList` with search field + pinned open message,
+  `MessageRow`, context menus, `FileIntoMenu`, setup state), `MessageReader` (`MessageDetail`,
+  `MessageBodyView`, `HTMLMessageView` = WKWebView, JS off, non-persistent store, CSP blocks all
+  but inline styles; remote images behind "Show Images"; links → browser), `FiledMailSection`
+  (project page, above Notes, only when non-empty). `AppState.selectedMessageKey`, `showInbox`,
+  `inboxStep` (J/K move the selection via `goPrevious/goNext`), `ViewMode.isDated`.
+- `Desk/Mail/`: `MailModels` (MailAccount keyed by lowercased address, MessageKey = account+id,
+  MailMessage, MailBody, GmailError, OAuthError with Workspace guidance), `GoogleOAuth` (PKCE S256,
+  `prompt=consent access_type=offline`, scopes `openid email` + gmail.modify|readonly, email from
+  the id_token, `LoopbackRedirectServer` = NWListener bound to 127.0.0.1:any, answers one GET with
+  a "close this tab" page, ignores /favicon.ico; verified with a CLI harness + curl), refresh with
+  `invalid_grant` → `GmailError.unauthorized`, revoke on disconnect), `KeychainTokenStore` (data-
+  protection keychain, falls back to the classic keychain on errSecMissingEntitlement so the
+  unsandboxed screenshot build works; service `ca.viraltech.desk.mail`; `MemoryTokenStore` for
+  tests/fake), `GmailService` protocol + `GmailAPIClient` actor (bearer, one refresh per account at
+  a time, retry on 401, backoff on 429/rateLimit, 404 on history → `historyExpired`, 403
+  insufficientPermissions → `insufficientScope`), `MIMEParser` (bodies from the parts tree with
+  charsets, RFC 2047 B/Q, entities, HTML→text) + `HTMLSanitizer`, `MailCache` (raw sqlite3,
+  `Mail.sqlite` beside Desk.store, tables messages / messages_fts (fts5 unicode61
+  remove_diacritics 2) / sync_state / filings / labels; the sqlite3 handle lives in a small
+  @unchecked Sendable `Connection` so deinit can close it under Swift 6), `MailStore`
+  (@Observable: accounts in UserDefaults `mail.accounts`, clientID in `mail.clientID`, secret in
+  Keychain; `unreadQuery = "is:unread in:inbox"`; full sync = profile → list IDs → metadata for
+  unknown IDs → drop what's no longer listed → store the pre-listing historyId; incremental =
+  history.list, refetch touched IDs (skip never-seen ones that only lost labels), delete deleted;
+  60 s poll while `NSApp.isActive` + on activation; `didOpen` marks read only with modify;
+  filing is local-first then label `Desk/<title>` (parent "Desk" created first); read unfiled
+  mail pruned after 30 days; `projectIDs` closure prunes filings of deleted projects).
+- `FakeGmailService` (DEBUG, actor) mirrors the API incl. history + expiry; `demo()` seeds two
+  accounts. `DESK_FAKE_MAIL=1` makes `AppModel` use it with `MemoryTokenStore` and a
+  `ca.viraltech.desk.fake-mail` defaults suite (reset every launch) — screenshots and the owner's
+  first look need no Google client. Debug actions: `inbox`, `syncMail`, `openMessage [n]`,
+  `fileMessage [project]`, `previewAccounts`; `build/mail-shots.sh` is the screenshot script.
+- Settings → Accounts (`AccountsSettingsView`): client ID (defaults) + secret (Keychain), "How to
+  create one" disclosure, modify/readonly toggle (applies to accounts connected afterwards;
+  "Upgrade Access" reconnects with `login_hint`), per-account rows with status/error, Disconnect
+  with confirmation, connect errors incl. the admin_policy_enforced text.
+- Entitlements: `network.client` (Gmail API, WKWebView images) and `network.server` (the loopback
+  redirect listener needs it under App Sandbox). README's no-network promise reworded.
+- Tests: `DeskTests/MailSyncTests.swift` — 22 tests (two suites) against the fake; the real
+  OAuth/Gmail path can only be verified by the owner connecting an account (pending: they need to
+  create the Google Cloud "Desktop app" client, set the consent screen to Testing with their
+  addresses as test users, paste the ID/secret into Settings → Accounts). The
+  owner's Google Workspace account may hit `admin_policy_enforced` (admin must trust the
+  client ID). Deliberate choices: inbox-only query; modify scope is the default (the owner asked
+  for "read it so it goes away"); HTML mail always on white paper, plain text follows the
+  appearance; Gmail URLs use `/mail/u/<address>/#all/<threadId>`.
+
+## Nested blocks, copy/paste, week carry-over, weekly review — 2026-11-08
+- `OverlapLayout.layout` now takes containment out of the lane packing: `a` contains `b` when it
+  spans it on both ends and is strictly longer. Items only compete for width when they overlap
+  and neither contains the other; `LaidOutItem.depth` / `isContainer` drive the drawing
+  (`horizontalFrame(of:inner:)` insets `nestInset` per level; `TimeBlockView(isContainer:)` paler
+  fill + hairline). Equal spans stay side by side. Tests updated in `RecurrenceTests` /
+  `CalendarIntegrationTests`.
+- Copy/paste: `AppActions.copy/cut/paste/selectAll` replace the Edit menu's pasteboard group; a
+  text control gets the standard command whenever it is first responder, or the key window isn't
+  the planner window (Settings, popovers, sheets) — undo/redo now use the same rule. `copy(_:)`
+  keeps a `BlockDraft` in `AppState.copiedBlock` (and a text line on the pasteboard);
+  `pasteCopiedBlock()` lands on the selected day (Week view: same weekday of the week on screen),
+  shifting past an identical block on that day; a routine's occurrence pastes as a one-off.
+  `PlannerStore.createBlock(_:undoName:)`. Debug: `action select|copy|paste`.
+- Week carry-over: `WeeklyPage.carriedFromKey` (+ `WeekRecord.carriedFrom`);
+  `PlannerStore.carryOverWeek(into:)` moves open week tasks from every earlier week and copies
+  the latest non-empty notes above the current text, once per week (marked), called from
+  `RootLifecycle` beside `rollOverTasks`. `isBlank` keeps a page that only carries the marker.
+  Debug: `action carryWeek`.
+- Weekly review: `WeekReview` (answers by question id, energy 1–5, completedAt) stored as JSON in
+  `WeeklyPage.reviewRaw` / `WeekRecord.review`; `PlannerStore.weekReview(for:)` /
+  `setWeekReview(_:for:)` (bumps `revision` only when completion flips).
+  `Desk/Views/Review/`: `WeeklyReviewModel` (reviewed vs planning week — the previous week during
+  the first three days, else the current one; answers write-through; planning week's
+  `WeekPageEditor` for intentions and must-do tasks; context building with free slots from
+  `WeekPlanner.freeSlots`; transcript, add-suggestion → `createBlock(undoName: "Add Suggested
+  Block")`) and `WeeklyReviewView` (three steps). Entry: Notebook ▸ Weekly Review… ⇧⌘R, "Review
+  the week" in the Week heading, "Review the week →" nudge in the day's week-brain-dump header on
+  the last two days of the week until completed. Debug: `action review [1|2|3|check]`.
+- AI providers (`Desk/AI/`): `WeekAdvisor` protocol; `AppleWeekAdvisor` (FoundationModels,
+  `@Generable` advice, compact 3.2K-char context, last six turns) and `ClaudeWeekAdvisor` over
+  `ClaudeClient` (POST /v1/messages, `anthropic-version 2026-10-21`, JSON-in-text reply parsed
+  by `parse`, model default `claude-opus-5-5`). `AppSettings.aiProvider` (default Apple),
+  `claudeModel`, key in the keychain (`Keychain.swift`, account `claude-api-key`), Settings ▸ AI.
+  New entitlement `com.apple.security.network.client`; README reworded (the check step is the
+  only network use). Claude path verified only against request/response fixtures — no key here.
+
+## Projects in folders — 2026-11-08
+- Models `ProjectFolder` (id, name, sortOrder) and `Project` (id, folderID?, title, notes, tasksRaw, sortOrder)
+  in `Models.swift`, flat like the rest (folder link by ID). New entities = lightweight migration of
+  existing stores. `FolderRecord` / `ProjectRecord` in `Records.swift`; `BackupDocument.folders/projects`
+  decode as empty when absent (custom `init(from:)` lives in an extension so the memberwise init stays).
+- Store: `folderRecords()`, `projectRecords(in:)`, `projectEditor(for:)` / `projectEditors(in:)`,
+  `createFolder/renameFolder/deleteFolder`, `createProject/moveProject/deleteProject` as snapshot
+  transactions (`projectTransaction`, Snapshot gained folder/project parts). Restoring an existing
+  project applies placement only (`applyPlacement`) so undoing a move never reverts typing; editors
+  are pruned after undo/redo and bulk changes. Title/notes/tasks go through `ProjectEditor` with the
+  debounced save. Deleting a folder moves its projects to the top level.
+- UI: `ViewMode.projects` (⌘3, Go menu, third segment of the switcher); `Desk/Views/Projects/ProjectsView.swift`
+  = sidebar (top-level projects, then folders with collapse state in `projects.collapsedFolders`,
+  inline folder rename, context menus) + detail (serif title, folder menu, Tasks with `CappedTaskList`
+  + `TaskSuggestionsButton`, Notes with `NotesEditor`). `PageHeader(showsNavigation:)` hides the
+  arrows; the desk switcher is hidden in Projects since they are never shared (`SharingService`
+  strips them from the published document). File menu: New Project ⇧⌘N, New Folder ⌥⌘N
+  (`AppActions.newProject(in:)` picks the selected project's folder; `newFolder()` starts inline rename).
+- Debug: `action projects|newProject|newFolder|deleteProject`, `folder <name>`,
+  `project <title> [folder] [notes=…] [task=…]`.
+- The scheme's test action now sets `DESK_SCRATCH_STORE=unit-tests`, so the unit-test host no longer
+  opens the real planner store.
+
 ## Task lists + pencil over elapsed time — 2026-11-03
 - `TaskItem` (`Desk/Domain/TaskItem.swift`): id/text/isDone/doneAt. Stored as JSON in a new optional
   `tasksRaw` column on `DailyPage` and `WeeklyPage` (lightweight migration, like `brainDumpRaw`); records

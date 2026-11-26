@@ -282,12 +282,10 @@ private struct DayColumn: View {
     /// A partner's block: same look as mine, click for details, no gestures at all.
     @ViewBuilder
     private func readOnlyBlockView(_ occ: EventOccurrence, _ item: LaidOutItem<ScheduleEntry>, among laidOut: [LaidOutItem<ScheduleEntry>], owner: String) -> some View {
-        let inner = columnWidth - 6
-        let width = max(inner * item.widthFraction - (item.columnCount > 1 ? 2 : 0), 14)
-        let x = 3 + inner * item.xFraction
+        let (x, width) = frame(for: item)
         let height = OverlapLayout.visualHeight(of: item, among: laidOut, geometry: geometry, floor: 16)
         let isSelected = selectedReadOnlyID == occ.id
-        TimeBlockView(occurrence: occ, isSelected: isSelected, compact: height < 34, micro: height < 20)
+        TimeBlockView(occurrence: occ, isSelected: isSelected, compact: height < 34, micro: height < 20, isContainer: item.isContainer)
             .pencilledOut(isElapsed(occ))
             .frame(width: width, height: height)
             .contentShape(Rectangle())
@@ -298,7 +296,7 @@ private struct DayColumn: View {
                 ReadOnlyBlockPopover(occurrence: occ, owner: owner)
             }
             .offset(x: x, y: geometry.y(forMinutes: occ.startMinutes) + 1)
-            .zIndex(isSelected ? 2 : 1)
+            .zIndex((isSelected ? 2 : 1) + Double(item.depth) * 0.01)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(occ.displayTitle), \(TimeFormat.range(occ.startMinutes, occ.endMinutes)), \(owner)’s block")
             .accessibilityAddTraits(.isButton)
@@ -307,9 +305,7 @@ private struct DayColumn: View {
 
     @ViewBuilder
     private func externalView(_ ev: ExternalEvent, _ item: LaidOutItem<ScheduleEntry>, among laidOut: [LaidOutItem<ScheduleEntry>]) -> some View {
-        let inner = columnWidth - 6
-        let width = max(inner * item.widthFraction - (item.columnCount > 1 ? 2 : 0), 14)
-        let x = 3 + inner * item.xFraction
+        let (x, width) = frame(for: item)
         let height = OverlapLayout.visualHeight(of: item, among: laidOut, geometry: geometry, floor: 16)
         let isSelected = selectedExternalID == ev.id
         ExternalEventView(event: ev, isSelected: isSelected, compact: height < 34, micro: height < 20)
@@ -327,7 +323,7 @@ private struct DayColumn: View {
                 ExternalEventPopover(event: ev)
             }
             .offset(x: x, y: geometry.y(forMinutes: ev.startMinutes) + 1)
-            .zIndex(isSelected ? 2 : 0.5)
+            .zIndex((isSelected ? 2 : 0.5) + Double(item.depth) * 0.01)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(ev.displayTitle), \(TimeFormat.range(ev.startMinutes, ev.endMinutes)), \(ev.calendarTitle) calendar")
             .accessibilityAddTraits(.isButton)
@@ -339,15 +335,13 @@ private struct DayColumn: View {
 
     @ViewBuilder
     private func blockView(_ occ: EventOccurrence, _ item: LaidOutItem<ScheduleEntry>, among laidOut: [LaidOutItem<ScheduleEntry>]) -> some View {
-        let inner = columnWidth - 6
-        let width = max(inner * item.widthFraction - (item.columnCount > 1 ? 2 : 0), 14)
-        let x = 3 + inner * item.xFraction
+        let (x, width) = frame(for: item)
         let height = OverlapLayout.visualHeight(of: item, among: laidOut, geometry: geometry, floor: 16)
         let isSelected = appState.selectedOccurrenceID == occ.id
         let isEditing = appState.editingOccurrenceID == occ.id
 
         TimeBlockView(occurrence: occ, isSelected: isSelected || isEditing, isDimmed: draggingID == occ.id && isMoving,
-                      compact: height < 34, micro: height < 20)
+                      compact: height < 34, micro: height < 20, isContainer: item.isContainer)
             .pencilledOut(isElapsed(occ) && !isSelected && !isEditing)
             .frame(width: width, height: height)
             .contentShape(Rectangle())
@@ -367,7 +361,7 @@ private struct DayColumn: View {
                                 weekdays: store.currentWeekdays(for: occ))
             }
             .offset(x: x, y: geometry.y(forMinutes: occ.startMinutes) + 1)
-            .zIndex(isSelected ? 2 : 1)
+            .zIndex((isSelected ? 2 : 1) + Double(item.depth) * 0.01)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(occ.displayTitle), \(TimeFormat.range(occ.startMinutes, occ.endMinutes))\(occ.isRecurring ? ", repeats weekly" : "")")
             .accessibilityAddTraits(.isButton)
@@ -385,10 +379,17 @@ private struct DayColumn: View {
         return false
     }
 
+    /// Lane and nesting inset, 3 pt in from each column edge.
+    private func frame(for item: LaidOutItem<ScheduleEntry>) -> (x: CGFloat, width: CGFloat) {
+        let f = OverlapLayout.horizontalFrame(of: item, inner: columnWidth - 6)
+        return (3 + f.x, f.width)
+    }
+
     @ViewBuilder
     private func contextMenu(_ occ: EventOccurrence) -> some View {
         Button("Edit…") { appState.edit(occ) }
         Button("Duplicate") { actions.duplicate(occ) }
+        Button("Copy") { actions.copy(occ) }
         Divider()
         if occ.isRecurring {
             Button("Skip This Occurrence") { store.delete(occ, scope: .thisOccurrence) }

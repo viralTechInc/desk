@@ -53,13 +53,20 @@ struct TimelineGeometry: Equatable, Sendable {
     }
 }
 
-/// Side-by-side layout for overlapping items within a single day column.
+/// Layout of one item within a single day column. Items that merely overlap share the width
+/// in side-by-side columns; an item that sits entirely inside a longer one (a call inside
+/// a "Work" block) keeps the full width and is drawn on top of it instead, inset a little
+/// per nesting level, while the longer item becomes a band behind it.
 struct LaidOutItem<Item: TimelineItem>: Identifiable, Equatable {
     let item: Item
     /// Zero-based column index within the overlap cluster.
     let column: Int
     /// Number of columns in the cluster.
     let columnCount: Int
+    /// How many longer items fully contain this one (0 = top level).
+    var depth: Int = 0
+    /// Whether at least one other item sits entirely inside this one.
+    var isContainer: Bool = false
     var id: String { item.id }
 
     /// Horizontal fraction of the column this item occupies.
@@ -97,45 +104,82 @@ enum OverlapLayout {
         return max(natural, min(floor, room))
     }
 
-    /// Classic interval-graph column packing. Items that transitively overlap form a
-    /// cluster; each cluster is split into the minimum number of columns greedily.
+    /// `a` fully contains `b`: same span or wider on both ends, and strictly longer (two
+    /// items with identical times are peers, not a container and its content).
+    static func contains<Item: TimelineItem>(_ a: Item, _ b: Item) -> Bool {
+        a.id != b.id && a.startMinutes <= b.startMinutes && a.endMinutes >= b.endMinutes
+            && (a.endMinutes - a.startMinutes) > (b.endMinutes - b.startMinutes)
+    }
+
+    /// Interval-graph column packing, with containment taken out of the picture: two items
+    /// only compete for width when they overlap in time and neither contains the other.
+    /// Items that transitively compete form a cluster, split greedily into the fewest
+    /// columns. Contained items get their nesting `depth`; containers are flagged.
     static func layout<Item: TimelineItem>(_ items: [Item]) -> [LaidOutItem<Item>] {
         let sorted = items.sorted { a, b in
             if a.startMinutes != b.startMinutes { return a.startMinutes < b.startMinutes }
             if a.endMinutes != b.endMinutes { return a.endMinutes > b.endMinutes }
             return a.id < b.id
         }
-        var result: [LaidOutItem<Item>] = []
-        var cluster: [(Item, Int)] = []
-        var columnEnds: [Int] = []
-        var clusterEnd = Int.min
+        let n = sorted.count
+        guard n > 0 else { return [] }
 
-        func flush() {
-            let count = max(columnEnds.count, 1)
-            for (e, col) in cluster {
-                result.append(LaidOutItem(item: e, column: col, columnCount: count))
+        var depth = [Int](repeating: 0, count: n)
+        var isContainer = [Bool](repeating: false, count: n)
+        for i in 0..<n {
+            for j in 0..<n where i != j && contains(sorted[i], sorted[j]) {
+                depth[j] += 1
+                isContainer[i] = true
             }
-            cluster.removeAll()
-            columnEnds.removeAll()
-            clusterEnd = Int.min
+        }
+        func competes(_ i: Int, _ j: Int) -> Bool {
+            sorted[i].startMinutes < sorted[j].endMinutes && sorted[j].startMinutes < sorted[i].endMinutes
+                && !contains(sorted[i], sorted[j]) && !contains(sorted[j], sorted[i])
         }
 
-        for e in sorted {
-            if !cluster.isEmpty && e.startMinutes >= clusterEnd { flush() }
-            var placed = false
-            for (i, end) in columnEnds.enumerated() where e.startMinutes >= end {
-                columnEnds[i] = e.endMinutes
-                cluster.append((e, i))
-                placed = true
-                break
+        // Clusters: connected components of the "competes" graph.
+        var cluster = [Int](repeating: -1, count: n)
+        var clusterCount = 0
+        for start in 0..<n where cluster[start] == -1 {
+            var queue = [start]
+            cluster[start] = clusterCount
+            while let i = queue.popLast() {
+                for j in 0..<n where cluster[j] == -1 && competes(i, j) {
+                    cluster[j] = clusterCount
+                    queue.append(j)
+                }
             }
-            if !placed {
-                columnEnds.append(e.endMinutes)
-                cluster.append((e, columnEnds.count - 1))
-            }
-            clusterEnd = max(clusterEnd, e.endMinutes)
+            clusterCount += 1
         }
-        flush()
-        return result
+
+        // Greedy colouring in start order: the lowest column no competing earlier item uses.
+        var column = [Int](repeating: 0, count: n)
+        var columns = [Int](repeating: 1, count: clusterCount)
+        for i in 0..<n {
+            var used: Set<Int> = []
+            for j in 0..<i where cluster[j] == cluster[i] && competes(i, j) { used.insert(column[j]) }
+            var c = 0
+            while used.contains(c) { c += 1 }
+            column[i] = c
+            columns[cluster[i]] = max(columns[cluster[i]], c + 1)
+        }
+
+        return (0..<n).map { i in
+            LaidOutItem(item: sorted[i], column: column[i], columnCount: columns[cluster[i]],
+                        depth: depth[i], isContainer: isContainer[i])
+        }
+    }
+
+    /// Horizontal inset, per nesting level, of an item drawn inside a container.
+    static let nestInset: CGFloat = 9
+
+    /// Where an item sits across a column `inner` points wide: its lane, pulled in by its
+    /// nesting depth so the container's edges stay visible on both sides.
+    static func horizontalFrame<Item: TimelineItem>(of item: LaidOutItem<Item>, inner: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let nest = CGFloat(item.depth) * nestInset
+        let laneWidth = inner * item.widthFraction - (item.columnCount > 1 ? 2 : 0)
+        let width = max(laneWidth - nest * 2, 14)
+        let x = inner * item.xFraction + min(nest, max(0, (laneWidth - width) / 2))
+        return (x, width)
     }
 }

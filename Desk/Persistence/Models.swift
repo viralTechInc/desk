@@ -48,14 +48,27 @@ final class WeeklyPage {
     var brainDumpRaw: String?
     /// The week brain dump's task list as JSON (`[TaskItem]`), NULL when empty.
     var tasksRaw: String?
+    /// `weekStartKey` of the earlier week whose brain dump was carried into this one. Set once
+    /// the carry-over has happened so clearing the text never brings it back.
+    var carriedFromKey: Int?
+    /// The end-of-week review as JSON (`WeekReview`), NULL until one is written.
+    var reviewRaw: String?
     var updatedAt: Date
 
-    init(weekStartKey: Int, intentions: [String] = [], brainDump: String = "", tasks: [TaskItem] = [], now: Date = Date()) {
+    init(weekStartKey: Int, intentions: [String] = [], brainDump: String = "", tasks: [TaskItem] = [],
+         carriedFrom: LocalDate? = nil, review: WeekReview? = nil, now: Date = Date()) {
         self.weekStartKey = weekStartKey
         self.intentions = intentions
         self.brainDumpRaw = brainDump.isEmpty ? nil : brainDump
         self.tasksRaw = tasks.storageJSON
+        self.carriedFromKey = carriedFrom?.key
+        self.reviewRaw = review?.storageJSON
         self.updatedAt = now
+    }
+
+    var review: WeekReview? {
+        get { WeekReview.fromStorage(reviewRaw) }
+        set { reviewRaw = newValue?.storageJSON }
     }
 
     var brainDump: String {
@@ -69,7 +82,8 @@ final class WeeklyPage {
     }
 
     var isBlank: Bool {
-        brainDump.isEmpty && tasksRaw == nil && intentions.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        brainDump.isEmpty && tasksRaw == nil && carriedFromKey == nil && reviewRaw == nil
+            && intentions.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 }
 
@@ -186,9 +200,91 @@ final class OccurrenceOverride {
     }
 }
 
+/// A folder in the Projects sidebar. Folders are flat (no nesting) and hold projects by
+/// `Project.folderID`, never by a relationship, for the same reasons as the rules above.
+@Model
+final class ProjectFolder {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    /// Position among folders; new folders go last.
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(id: UUID = UUID(), name: String, sortOrder: Int, now: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.sortOrder = sortOrder
+        self.createdAt = now
+        self.updatedAt = now
+    }
+}
+
+/// One project: a title, freeform notes and a task list, optionally inside a folder. Unlike
+/// pages, projects have no date and are never pruned when empty — an empty project is a choice.
+@Model
+final class Project {
+    @Attribute(.unique) var id: UUID
+    /// The folder it sits in; nil = top level of the sidebar.
+    var folderID: UUID?
+    var title: String
+    var notes: String
+    /// The task list as JSON (`[TaskItem]`), NULL when empty.
+    var tasksRaw: String?
+    /// Position within its folder (or among top-level projects); new projects go last.
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(id: UUID = UUID(), folderID: UUID? = nil, title: String = "", notes: String = "", tasks: [TaskItem] = [],
+         sortOrder: Int, now: Date = Date()) {
+        self.id = id
+        self.folderID = folderID
+        self.title = title
+        self.notes = notes
+        self.tasksRaw = tasks.storageJSON
+        self.sortOrder = sortOrder
+        self.createdAt = now
+        self.updatedAt = now
+    }
+
+    var tasks: [TaskItem] {
+        get { [TaskItem].fromStorage(tasksRaw) }
+        set { tasksRaw = newValue.storageJSON }
+    }
+}
+
+/// The transcript of one recorded meeting. Linked to its calendar event by EventKit's
+/// identifier and the day (calendar events themselves are never stored); ad-hoc recordings
+/// have no event. Kept out of the partner share.
+@Model
+final class MeetingNote {
+    @Attribute(.unique) var id: UUID
+    var dateKey: Int
+    var eventIdentifier: String?
+    var title: String
+    var startedAt: Date
+    var endedAt: Date
+    var transcript: String
+    var createdAt: Date
+
+    init(id: UUID = UUID(), dateKey: Int, eventIdentifier: String?, title: String, startedAt: Date, endedAt: Date,
+         transcript: String, now: Date = Date()) {
+        self.id = id
+        self.dateKey = dateKey
+        self.eventIdentifier = eventIdentifier
+        self.title = title
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.transcript = transcript
+        self.createdAt = now
+    }
+}
+
 enum DeskSchema {
     static let models: [any PersistentModel.Type] = [
         DailyPage.self, WeeklyPage.self, TimeBlock.self, RecurrenceRule.self, OccurrenceOverride.self,
+        ProjectFolder.self, Project.self, MeetingNote.self,
     ]
 
     /// Bumped whenever the backup/model layout changes.

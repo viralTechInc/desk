@@ -36,6 +36,32 @@ enum DebugHooks {
             case "next": state.goNext()
             case "day": state.show(.day)
             case "week": state.show(.week)
+            case "projects": state.show(.projects)
+            case "inbox": state.show(.inbox)
+            case "syncMail": model.mail.syncAllSoon()
+            case "openMessage":
+                // Opens the n-th listed message (1-based; the first by default).
+                let index = max(0, (info["value"].flatMap(Int.init) ?? 1) - 1)
+                if model.mail.messages.indices.contains(index) { state.showInbox(selecting: model.mail.messages[index].key) }
+            case "fileMessage":
+                // Files the open message into the project named by the value (created when missing).
+                if let key = state.selectedMessageKey {
+                    let title = info["value"] ?? "Inbox filing"
+                    let existing = model.store.projectRecords(in: nil).first { $0.title == title }
+                    if let project = existing ?? model.store.createProject(title: title) {
+                        Task { await model.mail.file(key, into: project.id, titled: project.displayTitle) }
+                    }
+                }
+            case "previewAccounts":
+                // Hosts the Accounts settings pane in a plain window for screenshots.
+                let host = NSHostingController(rootView: AccountsSettingsView()
+                    .environment(model.mail).environment(state).frame(width: 520, height: 600))
+                let w = NSWindow(contentViewController: host)
+                w.title = "Accounts preview"
+                w.makeKeyAndOrderFront(nil)
+            case "newProject": model.actions.newProject()
+            case "newFolder": model.actions.newFolder()
+            case "deleteProject": if let id = state.selectedProjectID { model.actions.deleteProject(id) }
             case "addBlock": model.actions.addBlock()
             case "demo": model.actions.loadDemoData()
             case "removeDemo": model.actions.removeDemoData()
@@ -47,13 +73,30 @@ enum DebugHooks {
             case "publish": model.sharing.publishNow()
             case "reloadShare": model.sharing.reload()
             case "help": state.showShortcutHelp = true
+            case "closeReview": state.showWeeklyReview = false
+            case "review":
+                // review [1|2|3|check]: opens the weekly review on that step; "check" runs the AI check.
+                let value = info["value"] ?? ""
+                state.openWeeklyReview(step: value == "check" ? 2 : max(0, (Int(value) ?? 1) - 1), autoCheck: value == "check")
             case "escape": state.escape()
             case "focusBrain": state.requestFocus(.brainDump)
             case "findTasks": state.findTasksInBrainDump()
             case "focusPriority": state.requestFocus(.firstPriority)
             case "undo": model.actions.undo()
             case "redo": model.actions.redo()
+            // Straight to the block paths: the scripted instance is rarely the key window, so the
+            // menu versions would hand the command to a text control instead.
+            case "copy":
+                DebugTrace.log("copy: selectedID=\(state.selectedOccurrenceID ?? "nil") found=\(model.actions.selectedOccurrence?.title ?? "nil")")
+                if let occ = model.actions.selectedOccurrence { model.actions.copy(occ) }
+            case "paste":
+                DebugTrace.log("paste: copied=\(state.copiedBlock?.title ?? "nil") onto \(state.selectedDate.isoString)")
+                model.actions.pasteCopiedBlock()
+            case "select":
+                // Selects the first block on the selected date (for copy / paste scripting).
+                state.selectedOccurrenceID = model.store.occurrences(on: state.selectedDate).first?.id
             case "flush": model.store.flush()
+            case "carryWeek": model.store.carryOverWeek(into: state.calendar.startOfWeek(containing: state.selectedDate))
             case "settings":
                 state.openSettings(tab: info["value"])
                 DebugTrace.log("settings requested windows=\(NSApp.windows.map { "\($0.title):\($0.isVisible):\(Int($0.frame.width))" })")
@@ -63,6 +106,24 @@ enum DebugHooks {
                     .environment(model.calendarService).environment(state).frame(width: 520, height: 480))
                 let w = NSWindow(contentViewController: host)
                 w.title = "Calendars preview"
+                w.makeKeyAndOrderFront(nil)
+            case "meetings": state.showMeetings()
+            case "toggleSidebar": AppSidebar.toggle()
+            case "seedMeeting":
+                let start = Date().addingTimeInterval(-3600)
+                model.store.addMeeting(title: "Weekly sync with Émilie", eventIdentifier: nil, startedAt: start, endedAt: start.addingTimeInterval(1860),
+                                       transcript: TranscriptFormatter.text([
+                                           TranscriptSegment(speaker: .me, start: 2, end: 6, text: "Okay, let's go through the launch checklist."),
+                                           TranscriptSegment(speaker: .them, start: 7, end: 14, text: "The landing page is ready, but the pricing table still needs your sign-off."),
+                                           TranscriptSegment(speaker: .me, start: 15, end: 19, text: "I'll review it this afternoon and send notes by four."),
+                                           TranscriptSegment(speaker: .them, start: 95, end: 101, text: "Perfect. Then we can schedule the announcement for Thursday."),
+                                       ]))
+            case "previewDictation": model.voice.debugPreviewDictation(info["value"] ?? "Can you draft a reply to Marc saying the proposal works for us")
+            case "previewVoiceSettings":
+                let host = NSHostingController(rootView: VoiceSettingsView()
+                    .environment(model.settings).environment(model.voice).frame(width: 520, height: 520))
+                let w = NSWindow(contentViewController: host)
+                w.title = "Voice preview"
                 w.makeKeyAndOrderFront(nil)
             case "quit": NSApp.terminate(nil)
             default: break
@@ -95,6 +156,24 @@ enum DebugHooks {
                     let editor = model.store.editor(for: state.selectedDate)
                     let t = editor.tasks.addTask(text)
                     if done { editor.tasks.toggle(id: t.id, on: state.selectedDate) }
+                }
+            }
+        case "folder":
+            // Creates a folder: folder <name>.
+            if let name = info["value"] { model.store.createFolder(named: name) }
+        case "project":
+            // Creates and selects a project, optionally inside the folder with that name
+            // (created when missing): project <title> [folder] [notes=<text>] [task=<text>].
+            if let title = info["value"] {
+                var folderID: UUID?
+                if let folderName = info["folder"] {
+                    folderID = model.store.folderRecords().first { $0.name == folderName }?.id
+                        ?? model.store.createFolder(named: folderName)?.id
+                }
+                if let p = model.store.createProject(title: title, in: folderID), let editor = model.store.projectEditor(for: p.id) {
+                    if let notes = info["notes"] { editor.notes = notes }
+                    if let task = info["task"] { editor.tasks.addTask(task) }
+                    state.showProjects(selecting: p.id)
                 }
             }
         case "edit":

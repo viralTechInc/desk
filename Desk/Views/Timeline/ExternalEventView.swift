@@ -179,6 +179,7 @@ struct ExternalEventPopover: View {
             Text("From your Mac's calendars. Desk shows it alongside your blocks but never changes it.")
                 .font(.system(size: 11)).foregroundStyle(Theme.inkFaint)
                 .fixedSize(horizontal: false, vertical: true)
+            MeetingRecordingControls(event: event)
             HStack {
                 Spacer()
                 Button("Open in Calendar") { calendarService.openInCalendar(event) }

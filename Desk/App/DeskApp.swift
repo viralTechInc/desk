@@ -12,6 +12,8 @@ final class AppModel {
     let calendarService: CalendarService
     let sharing: SharingService
     let feed: ScheduleFeed
+    let mail: MailStore
+    let voice: VoiceController
     let startupError: String?
 
     init() {
@@ -50,17 +52,80 @@ final class AppModel {
         #endif
         self.sharing = SharingService(store: store, defaults: shareDefaults, folderOverride: shareFolder)
         self.feed = ScheduleFeed(store: store, calendarService: calendarService, appState: appState)
+        #if DEBUG
+        // DESK_FAKE_MAIL=1: two sample accounts from an in-memory Gmail, no network.
+        self.mail = env["DESK_FAKE_MAIL"] == "1" ? Self.fakeMailStore() : Self.liveMailStore()
+        #else
+        self.mail = Self.liveMailStore()
+        #endif
+        self.voice = VoiceController(store: store, settings: settings, appState: appState, calendarService: calendarService)
         self.startupError = startupError
+        // Filings into projects that were deleted are dropped on the next mail sync.
+        mail.projectIDs = { [store] in
+            var ids = Set(store.projectRecords(in: nil).map(\.id))
+            for folder in store.folderRecords() { ids.formUnion(store.projectRecords(in: folder.id).map(\.id)) }
+            return ids
+        }
         // Calendar events ride along in the shared file and follow calendar changes.
         sharing.eventProvider = { [calendarService, appState] range in
             calendarService.events(in: range, calendar: appState.calendar)
         }
         calendarService.onChange = { [sharing] in sharing.schedulePublish() }
         shortcuts.install()
+        mail.start()
+        // Dictation keys from any app. Not while hosting unit tests (the owner's own Desk listens too).
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            voice.applyShortcutSetting()
+        }
         #if DEBUG
         DebugHooks.install(model: self)
         #endif
     }
+
+    /// Gmail through the owner's OAuth client, tokens in the Keychain, cache beside the planner.
+    private static func liveMailStore() -> MailStore {
+        let tokens = KeychainTokenStore()
+        let defaults = UserDefaults.standard
+        let path = (try? DeskSchema.storeURL()).map { MailCache.url(besidePlannerStore: $0).path(percentEncoded: false) }
+        let cache = (try? MailCache(path: path ?? ":memory:")) ?? (try! MailCache.inMemory())
+        let client = GmailAPIClient(tokenStore: tokens, credentials: {
+            // Read live, so a client ID pasted after launch is used without a restart.
+            guard let id = UserDefaults.standard.string(forKey: MailStore.Keys.clientID)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !id.isEmpty else { return nil }
+            return OAuthClientCredentials(clientID: id, clientSecret: try? tokens.secret(named: MailStore.Keys.secretName))
+        })
+        return MailStore(cache: cache, service: client, tokens: tokens, defaults: defaults)
+    }
+
+    #if DEBUG
+    private static func fakeMailStore() -> MailStore {
+        let demo = FakeGmailService.demo()
+        let service = FakeGmailService(mailboxes: demo.mailboxes)
+        let tokens = MemoryTokenStore()
+        let suite = "ca.viraltech.desk.fake-mail"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set("fake-client.apps.googleusercontent.com", forKey: MailStore.Keys.clientID)
+        let fakeTokens = OAuthTokens(accessToken: "fake", refreshToken: "fake", expiresAt: .distantFuture, scopes: [GmailScope.modify])
+        var accounts: [MailAccount] = []
+        for (i, email) in demo.accounts.enumerated() {
+            try? tokens.save(fakeTokens, for: email)
+            accounts.append(MailAccount(email: email, canModify: true, addedAt: Date(), colorIndex: i))
+        }
+        MailStore.writeAccounts(accounts, to: defaults)
+        let path = (try? DeskSchema.storeURL()).map { MailCache.url(besidePlannerStore: $0).path(percentEncoded: false) }
+        if let path { try? FileManager.default.removeItem(atPath: path) }
+        let cache = (try? MailCache(path: path ?? ":memory:")) ?? (try! MailCache.inMemory())
+        return MailStore(cache: cache, service: service, tokens: tokens, defaults: defaults,
+                         signIn: { _, scopes, hint in
+                             let email = hint ?? "another@example.com"
+                             await service.addAccount(email)
+                             return GoogleOAuth.SignIn(email: email, tokens: OAuthTokens(accessToken: "fake", refreshToken: "fake",
+                                                                                          expiresAt: .distantFuture, scopes: Set(scopes)))
+                         },
+                         revoke: { _ in })
+    }
+    #endif
 
     func attach(window: NSWindow) {
         shortcuts.window = window
@@ -92,6 +157,8 @@ struct DeskApp: App {
                 .environment(model.actions)
                 .environment(model.calendarService)
                 .environment(model.sharing)
+                .environment(model.mail)
+                .environment(model.voice)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear {
                     if let err = model.startupError {
@@ -112,6 +179,8 @@ struct DeskApp: App {
                 .environment(model.appState)
                 .environment(model.calendarService)
                 .environment(model.sharing)
+                .environment(model.mail)
+                .environment(model.voice)
         }
 
         MenuBarExtra {

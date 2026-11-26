@@ -10,5 +10,14 @@
 	<true/>
 	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
+	<!-- Mail: talks to the Gmail API for the accounts you connect (nothing else). -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Mail: the Google sign-in returns to a one-shot listener on 127.0.0.1 (loopback only). -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- Voice: dictation for Claude and meeting transcripts (transcribed on-device). -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 </dict>
 </plist>

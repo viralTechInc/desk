@@ -32,6 +32,12 @@
 	<string>Desk shows events from your Mac's calendars (Google, iCloud, Exchange…) next to your time blocks. It only reads them and never changes them.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Desk shows events from your Mac's calendars next to your time blocks. It only reads them and never changes them.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Desk listens while you dictate a message for Claude or record a meeting. Speech is turned into text on this Mac; no audio is kept or sent anywhere.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Desk turns what you say into text on this Mac, for messages to Claude and meeting transcripts.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Desk records the Mac's audio during a meeting so the other people on the call are in the transcript. It's transcribed on this Mac and never kept as audio.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
 	<key>NSPrincipalClass</key>

@@ -6,8 +6,21 @@ organize life; a daily notebook to organize the mind.
 - **Day** — the notebook page: TOP PRIORITIES, a freeform BRAIN DUMP, and the day's
   SCHEDULE side by side. The whole day (06:00–22:00 by default) fits on screen without scrolling.
 - **Week** — seven columns of colour-coded time blocks, weekly routines, optional intentions.
+- **Projects** — a page per thing you're working on: a title, a task list and freeform notes,
+  kept in folders you create. No dates, no sharing; just a place to think about one thing.
+- **Inbox** — the unread mail from every Gmail account you connect, in one list. Read it in
+  Desk and it leaves the list; reply in Gmail; file a message into a project to keep it there.
+- **Weekly review** — at the end of the week, look back (what went well, what didn't, what to
+  drop), set up the next one (intentions, must-dos), then have the week checked: open time,
+  what's missing, blocks to add with one click, and a conversation about it.
+- **Voice** — press both ⌘ keys in any app, talk, and your words are pasted where you're typing.
+  Record a meeting and Desk saves a transcript of you and the other people on the call. All
+  speech is turned into text on this Mac.
 
-Everything is stored on your Mac. No account, no network, no telemetry, no AI.
+Everything is stored on your Mac. No account, no telemetry. The network is used only for the
+accounts you connect: the Gmail accounts under Settings → Accounts, and the weekly review's
+check step when you point it at Claude with your own API key (Apple Intelligence on the Mac
+is the default).
 
 ## Platform
 
@@ -62,7 +75,10 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
   boundaries, weekly recurrence expansion, exceptions (cancel / change / move), series edits
   after exceptions, store transactions with undo/redo, overlap layout, backup round trip,
   external-event slicing (multi-day, all-day, midnight end, DST), calendar filtering, mixed
-  overlap layout, and menu-bar current/next selection.
+  overlap layout, and menu-bar current/next selection. Mail: 22 tests against an in-memory
+  Gmail (unread listing across accounts, history catch-up, expired history, mark-read on
+  open, read-only accounts, filing and labels, connect / disconnect, search, MIME and RFC 2047
+  parsing, HTML sanitising, PKCE).
 - `DeskUITests` — 5 interaction tests driven by real system events: drag-to-create, move,
   resize and undo; letter shortcuts never typing into notes; notes and priorities surviving
   rapid navigation and relaunch; a block created in one view showing in the other; weekly
@@ -76,6 +92,11 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
 | T / N | Today / Tomorrow |
 | J / K | Previous / next day (or week in Week view) |
 | D / W | Day / Week |
+| ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | Day / Week / Projects / Inbox / Meetings (also in the sidebar; ⌃⌘S hides it) |
+| ⇧⌘N / ⌥⌘N | New project / new folder |
+| ⌘C / ⌘V / ⌘X | Copy / paste / cut the selected block (text fields keep the usual meaning) |
+| ⇧⌘R | Weekly review |
+| ⌥⌘R | Check for new mail |
 | B / P | Focus brain dump / first priority |
 | A | Add a block |
 | Esc | Close popover, deselect |
@@ -88,8 +109,13 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
 ⌘-equivalents for everything (Go, Notebook, File, Help menus).
 
 - **Blocks**: drag on the grid to create, click to edit, drag to move (across days in Week),
-  drag the bottom edge to resize, right-click for duplicate / skip / delete. 15-minute snapping;
-  exact times can be typed in the editor (`9`, `9:30`, `14h`, `9:30 pm` all work).
+  drag the bottom edge to resize, right-click for duplicate / copy / skip / delete. 15-minute
+  snapping; exact times can be typed in the editor (`9`, `9:30`, `14h`, `9:30 pm` all work).
+  Blocks that sit entirely inside a longer one (a call inside "Work") are drawn on top of it,
+  slightly inset, and the longer block becomes a quiet band behind them; blocks that merely
+  overlap still share the width side by side. ⌘C copies the selected block and ⌘V pastes it at
+  the same time on the day you're looking at (in Week view, the same weekday of that week); a
+  copy pasted onto its own day lands right after the original.
 - **Routines**: in the block editor pick weekdays under Repeat. Editing a recurring block asks
   for a scope: *This occurrence* creates an exception; *Entire routine* changes the series.
   Series edits apply to every non-overridden occurrence; exceptions keep only the fields they
@@ -100,11 +126,42 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   Backspace on an empty line removes it. The brain dump is plain text with tabs, undo/redo,
   spell check and find (⌘F). Nothing is ever turned into a task or carried to another day.
   Beside it sits the **week brain dump**: one free page shared by every day of that week.
+  When a new week starts, the week brain dump follows: unfinished week tasks move onto the new
+  week's list (finished ones stay on the week they were done) and the previous week's notes
+  are copied in above anything already written. This happens once per week, so clearing the
+  text afterwards doesn't bring it back.
+- **Weekly review (⇧⌘R, the "Review the week" button in Week view, or the nudge on the week
+  brain dump on the last two days of the week)**: three steps in one sheet. *Looking back*
+  shows the week's intentions and task count, asks for an energy rating and four questions
+  (what went well, what didn't and why, what you learned, what to drop). *Looking ahead* edits
+  next week's intentions and must-do tasks directly and asks what should get time on the
+  calendar. *Check the week* has the AI look at next week's blocks, meetings and free slots
+  against your answers: a short assessment, suggested blocks you can add with one click
+  (undoable), and a conversation to discuss open spots. Answers are saved on the reviewed
+  week's page. Early in a week the review looks back at the previous week; later it looks at
+  the current one, and a link in the header switches.
   The Day page gives the notebook about two thirds of the width; the schedule takes the rest.
+- **Projects (⌘3)**: the sidebar lists top-level projects, then each folder with its projects.
+  A project page has a title, a task list (same editor as the brain dump, including Find Tasks
+  on Macs with Apple Intelligence) and notes. Right-click a project to move it to a folder or
+  delete it; right-click a folder to add a project inside, rename or delete it (its projects
+  move to the top level). Moving, deleting and renaming are undoable; a new project lands beside
+  the one you're looking at. Folders remember whether they're collapsed. Projects are never
+  pruned when empty and never included in a partner's shared file.
+- **Inbox (⌘4)**: unread messages from every connected Gmail account, newest first, with a
+  coloured dot per account (hover for the address). Click one to read it; with modify access
+  that marks it read in Gmail and it leaves the list once you move on (J / K step through).
+  *Reply in Gmail* and *Open in Gmail* open the thread in the right account in your browser.
+  *File into Project* keeps the message on a project page (and adds a `Desk/<project>` label
+  in Gmail); the project page shows a **Mail** section. The search field searches everything
+  Desk has seen, including bodies you opened. Images from senders are hidden until you ask.
 - **Demo data**: File → Load Demo Data… adds a sample week; File → Remove Demo Data… takes
   exactly those records out again and leaves anything you wrote or changed.
 - **Settings (⌘,)**: appearance, hour height (fit to window / fixed), visible hours, first day of
-  week, weekly intentions, data location, backup.
+  week, weekly intentions, data location, backup; **Accounts**: the Gmail accounts Desk reads
+  (see Mail below); **AI**: Apple Intelligence on this Mac
+  (default, nothing leaves the Mac) or Claude with your own API key (kept in the macOS keychain;
+  the review's answers, next week's plan and the conversation are sent for each reply).
 
 ## Calendars from your Mac (Google, iCloud, Exchange…)
 
@@ -145,6 +202,78 @@ Behaviour:
 Note for builds from source: the app is ad-hoc signed, so macOS treats each rebuild as a new
 app for privacy purposes and may ask for calendar access again.
 
+## Mail: every Gmail inbox in one list
+
+Desk talks to the Gmail API directly for the accounts you connect — macOS has no mail
+permission to piggyback on the way it has for calendars. Google requires an OAuth client
+that belongs to you, so there is a one-time setup; nothing about it is in this repository.
+
+Setup (once):
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create a
+   project and enable the **Gmail API** (APIs & Services → Library).
+2. **OAuth consent screen**: user type *External*, app name "Desk", your email as contact.
+   Under *Audience* keep the app in **Testing** and add every address you will connect as a
+   **Test user**. Gmail scopes are "restricted", and Testing mode is what lets your own
+   accounts use the app without Google's verification review (up to 100 test users).
+3. **Credentials → Create credentials → OAuth client ID**, application type **Desktop app**.
+   Paste the client ID and secret into **Settings (⌘,) → Accounts**. Desk keeps the ID in its
+   preferences and the secret in the Keychain.
+4. Choose the access level, then **Connect Google Account…**. Your browser shows Google's
+   sign-in; Desk listens on a one-shot `127.0.0.1` port for the redirect (PKCE, so the code is
+   useless to anyone else) and never sees your password. Repeat for each account.
+
+Access levels: *Let Desk mark messages read and add labels* (scope `gmail.modify`, the
+default) makes reading in Desk mark the message read in Gmail, and filing add a label. Off,
+Desk asks for `gmail.readonly` only: it reads, and a message leaves the list once it is read
+in Gmail or on your phone. Desk never sends, deletes or moves mail either way.
+
+Behaviour:
+
+- The list is `is:unread in:inbox` per account (newsletters that skip the inbox stay out).
+  A full listing happens on connect; afterwards Desk replays Gmail's history log every minute
+  while it is the active app, and on activation. If the log has expired (about a week away),
+  it lists again.
+- Opening a message fetches its body once and keeps it. HTML mail is shown in a web view with
+  JavaScript off and a Content-Security-Policy that blocks everything but inline styles;
+  remote images load only after *Show Images*. Links open in your browser.
+- Filing stores the link locally first (the message and the project), then labels the message
+  `Desk/<project title>` when the account allows it. Removing it from the project removes the
+  label too. Filed mail is kept even after it is read; other read mail is forgotten after 30 days.
+- Each account's refresh token lives in the login Keychain under `ca.viraltech.desk.mail`.
+  *Disconnect* revokes the grant with Google, deletes the token and every cached message and
+  filing for that account.
+- Google Workspace accounts: if the sign-in ends with *admin_policy_enforced*, the Workspace
+  admin must allow this client ID (Admin console → Security → Access and data control → API
+  controls → Manage third-party app access → mark it Trusted). Settings shows this message.
+- Outlook and iCloud accounts are not supported yet; the list is one message per row (no
+  threading); replying and attachments happen in Gmail.
+
+Developers: run the app with `DESK_FAKE_MAIL=1` (and a scratch store) to get two sample
+accounts from an in-memory Gmail, no Google client needed.
+
+## Voice: talk to Claude, transcribe meetings
+
+Needs macOS 26 or later (Apple's on-device speech model). Nothing leaves the Mac and no audio
+is kept, only text.
+
+- **Dictation**: while Desk is open, press **both ⌘ keys together** in any app, talk, and press
+  them again (or hold them, talk, and let go). A strip at the bottom of the screen shows the
+  words as you speak; when you stop they're pasted into the text box you were typing in. Esc
+  cancels. Settings → Voice can switch the keys to ⌃⌥D, or send the words to the Claude app
+  instead. The footer's mic button always sends to Claude. Desk needs Accessibility permission
+  (System Settings → Privacy & Security → Accessibility) to notice both ⌘ keys in other apps
+  and to press ⌘V for you; without it the text waits on the clipboard.
+- **Meetings**: press **Record & transcribe** in a meeting's popover on the timeline, the footer's
+  record button, or Notebook ▸ Record Meeting (⌥⇧⌘R). Your microphone is transcribed as "Me" and the Mac's
+  audio (Zoom, Meet, Teams…) as "Them". macOS asks once for Screen & System Audio Recording.
+  Wear headphones, or your mic hears the call too and lines show up twice. Stop and the transcript
+  is saved on that calendar event (or as an ad-hoc meeting). Find them all on the **Meetings**
+  page (sidebar, or ⌘5), where you can copy one or send it to Claude. Transcripts are in your
+  backups but never in the partner share.
+- **Language**: Settings → Voice. It's one language at a time (English or French, US/Canada/
+  France), and macOS downloads the speech model the first time.
+
 ## Sharing your desk with a partner
 
 Two Desks can see each other through a folder both Macs can reach — typically a folder in iCloud
@@ -177,9 +306,15 @@ Desk/
                (letter keys via a local NSEvent monitor), DebugHooks (DEBUG-only remote control)
   Domain/      LocalDate + DeskCalendar (calendar/time-zone policy), WeekdaySet, BlockCategory,
                EventOccurrence/BlockDraft, RecurrenceEngine (pure expansion of rules + overrides),
-               TimelineGeometry + OverlapLayout (shared by Day and Week)
+               TimelineGeometry + OverlapLayout (shared by Day and Week; containment-aware),
+               TaskItem, WeekReview (end-of-week answers)
+  AI/          TaskExtractor (on-device task finding), WeekPlan (what the advisor sees, free-slot
+               maths, suggestion checking, the WeekAdvisor protocol), AppleWeekAdvisor
+               (FoundationModels), ClaudeWeekAdvisor + ClaudeClient (Messages API over URLSession),
+               Keychain
   Persistence/ SwiftData models (DailyPage, WeeklyPage, TimeBlock, RecurrenceRule,
-               OccurrenceOverride), Records (Codable mirrors used for undo snapshots and backups),
+               OccurrenceOverride, ProjectFolder, Project), Records (Codable mirrors used for undo
+               snapshots and backups),
                PlannerStore (all reads/writes; transactional mutations with snapshot undo;
                debounced notebook saves), SeedData (opt-in demo content)
   Calendar/    CalendarService (EventKit, read-only; permissions, calendar list, enabled set,
@@ -189,10 +324,19 @@ Desk/
                snapshot: pages, weeks, occurrences via RecurrenceEngine, overlay events),
                SharingService (security-scoped folder bookmark, debounced publish, folder
                watcher + poll, partner discovery)
+  Mail/        MailModels (accounts, messages, errors), GoogleOAuth (PKCE + loopback redirect
+               server), KeychainTokenStore, GmailService (API resources + live client with
+               token refresh) and FakeGmailService (DEBUG, in-memory Gmail for tests and
+               screenshots), MIMEParser + HTMLSanitizer, MailCache (SQLite + FTS5, Mail.sqlite),
+               MailStore (accounts, sync, polling, filing; what the views observe)
   Views/       RootView + toolbar, Day (DayView, NotebookPanel, PlainTextView), Week,
+               Projects (ProjectsView: sidebar of folders + project page),
+               Inbox (InboxView: unread list + MessageReader with a locked-down WKWebView;
+               FiledMailSection on project pages),
+               Review (WeeklyReviewView + WeeklyReviewModel: the three-step sheet),
                Timeline (TimelineGrid, TimeBlockView, ExternalEventView, AllDayStrip),
                Partner (read-only PartnerDayView / PartnerWeekView, NotesReader),
-               Editor (BlockEditorView), Settings (General, Calendars, Sharing), Help, MenuBar
+               Editor (BlockEditorView), Settings (General, Calendars, Sharing, Accounts), Help, MenuBar
 DeskTests/     unit tests          DeskUITests/   XCUITest interaction tests
 scripts/       make-icon.swift, desk-debug.swift (drives DEBUG builds for screenshots), shot.swift
 ```
@@ -209,6 +353,9 @@ Key decisions:
 - Notebook text is written to the model synchronously and saved to disk after a 600 ms
   debounce (and immediately on navigation, view switch, deactivation and quit). Blank pages are
   pruned, so days are created lazily.
+- Projects follow the same split: title, notes and tasks write through a `ProjectEditor` with the
+  debounced save; where a project sits (folder, order, existence) changes through undoable store
+  transactions, and an undo restores placement only, never typing done since.
 
 ## Where your data lives
 
@@ -218,9 +365,11 @@ SwiftData store (SQLite) inside the app's sandbox container:
 ~/Library/Containers/ca.viraltech.desk/Data/Library/Application Support/Desk/Desk.store
 ```
 
-Settings → Data → *Reveal in Finder* opens it. Preferences are in the container's
+Next to it, `Mail.sqlite` is the mail cache (unread headers, bodies you opened, filings and the
+search index). It is not part of backups: Gmail remains the source, and Desk rebuilds it on
+the next sync. Settings → Data → *Reveal in Finder* opens the folder. Preferences are in the container's
 `UserDefaults`. Back up with **File → Export Backup…** (⇧⌘E): a single human-readable JSON
-file with every page, block, routine and exception. **File → Import Backup…** previews the
+file with every page, block, routine, exception, project and folder. **File → Import Backup…** previews the
 file's contents and asks for confirmation before replacing the current data. Time Machine also
 covers the container.
 
@@ -231,5 +380,9 @@ covers the container.
 - Blocks live within one day (no overnight blocks); the timeline shows 00:00–24:00 at most.
 - Calendar events are read-only; no printing. Desk's own data syncs only as a read-only copy
   through a shared folder (see Sharing) — two people can't edit the same desk.
+- Mail is Gmail only (Outlook / iCloud would need their own connectors); one row per message,
+  no threads; replying and attachments happen in Gmail; nothing is sent from Desk.
+- The weekly review's conversation is not saved; only the answers are. The on-device model
+  reads a compact version of the week (a few thousand characters), Claude the full one.
 - `dist/` builds are ad-hoc signed: Gatekeeper requires a one-time right-click → Open. TestFlight
   builds (scripts/testflight.sh) are signed with your team and open normally.

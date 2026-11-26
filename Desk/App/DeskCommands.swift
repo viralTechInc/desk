@@ -9,12 +9,28 @@ struct DeskCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Add Block") { model.actions.addBlock() }
                 .keyboardShortcut("n", modifiers: .command)
+            Button("New Project") { model.actions.newProject() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Folder") { model.actions.newFolder() }
+                .keyboardShortcut("n", modifiers: [.command, .option])
         }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") { model.actions.undo() }
                 .keyboardShortcut("z", modifiers: .command)
             Button("Redo") { model.actions.redo() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
+        }
+        // Text controls keep the standard behaviour; with a block selected these act on it.
+        CommandGroup(replacing: .pasteboard) {
+            Button("Cut") { model.actions.cut() }
+                .keyboardShortcut("x", modifiers: .command)
+            Button("Copy") { model.actions.copy() }
+                .keyboardShortcut("c", modifiers: .command)
+            Button("Paste") { model.actions.paste() }
+                .keyboardShortcut("v", modifiers: .command)
+            Divider()
+            Button("Select All") { model.actions.selectAll() }
+                .keyboardShortcut("a", modifiers: .command)
         }
         CommandGroup(replacing: .importExport) {
             Button("Export Backup…") { model.actions.exportBackup() }
@@ -23,6 +39,12 @@ struct DeskCommands: Commands {
             Divider()
             Button("Load Demo Data…") { model.appState.confirmDemoData = true }
             Button("Remove Demo Data…") { model.appState.confirmRemoveDemoData = true }
+        }
+        CommandGroup(before: .toolbar) {
+            Button(UserDefaults.standard.object(forKey: AppSidebar.visibleKey) as? Bool ?? true ? "Hide Sidebar" : "Show Sidebar") {
+                AppSidebar.toggle()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
         }
         CommandGroup(after: .toolbar) {
             Button("Toggle Light / Dark") { model.settings.toggleAppearance() }
@@ -51,6 +73,23 @@ struct DeskCommands: Commands {
                 .keyboardShortcut("1", modifiers: .command)
             Button("Week") { model.appState.show(.week) }
                 .keyboardShortcut("2", modifiers: .command)
+            Button("Projects") { model.appState.show(.projects) }
+                .keyboardShortcut("3", modifiers: .command)
+            Button("Inbox") { model.appState.show(.inbox) }
+                .keyboardShortcut("4", modifiers: .command)
+            Button("Meetings") { model.appState.show(.meetings) }
+                .keyboardShortcut("5", modifiers: .command)
+        }
+        CommandMenu("Mail") {
+            Button("Check for New Mail") { model.mail.syncAllSoon() }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(!model.mail.hasAccounts)
+            Button("Open in Gmail") {
+                if let key = model.appState.selectedMessageKey, let message = model.mail.message(key) { model.mail.openInGmail(message) }
+            }
+            .disabled(model.appState.selectedMessageKey == nil)
+            Divider()
+            Button("Accounts…") { model.appState.openSettings(tab: "accounts") }
         }
         CommandMenu("Calendars") {
             Button("Choose Calendars…") { model.appState.openSettings(tab: "calendars") }
@@ -58,6 +97,9 @@ struct DeskCommands: Commands {
                 .keyboardShortcut("r", modifiers: .command)
         }
         CommandMenu("Notebook") {
+            Button("Weekly Review…") { model.appState.openWeeklyReview() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+            Divider()
             Button("Focus Brain Dump") { model.appState.requestFocus(.brainDump) }
                 .keyboardShortcut("b", modifiers: [.command, .option])
             Button("Focus First Priority") { model.appState.requestFocus(.firstPriority) }
@@ -67,6 +109,18 @@ struct DeskCommands: Commands {
                 Button("Find Tasks in Brain Dump") { model.appState.findTasksInBrainDump() }
                     .keyboardShortcut("t", modifiers: [.command, .option])
             }
+            if VoiceController.isSupported {
+                Divider()
+                // The dictation keys are system-wide, so they aren't attached here (they'd fire twice).
+                Button(model.voice.isDictating ? "Send Dictation" : "Talk to Claude") { model.voice.toggleDictation() }
+                    .disabled(model.voice.isRecordingMeeting)
+                Button(model.voice.isRecordingMeeting ? "Stop Recording & Save" : "Record Meeting") {
+                    model.voice.isRecordingMeeting ? model.voice.stopMeeting() : model.voice.startMeeting()
+                }
+                .keyboardShortcut("r", modifiers: [.command, .option, .shift])
+                .disabled(model.voice.isDictating)
+            }
+            Button("Meeting Transcripts") { model.appState.showMeetings() }
         }
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts") { model.appState.showShortcutHelp.toggle() }

@@ -45,8 +45,20 @@ enum Theme {
     /// window controls, so this only adds breathing room.
     static let headerTop: CGFloat = 12
     static let footerHeight: CGFloat = 40
+    /// The folders-and-projects list on the Projects page.
+    static let sidebarWidth: CGFloat = 250
+    /// The app's own navigation column (Day, Week, Projects, Inbox, Meetings).
+    static let appSidebarWidth: CGFloat = 176
+    /// The message list on the Inbox page.
+    static let inboxListWidth: CGFloat = 360
     /// Gap between a page's card and the footer.
     static let pageBottom: CGFloat = 8
+
+    /// Chip colour of the n-th connected mail account: the block palette, cycled.
+    static func accountColor(_ index: Int) -> Color {
+        let palette = BlockCategory.allCases
+        return palette[((index % palette.count) + palette.count) % palette.count].color
+    }
 
     private static func dynamic(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -136,32 +148,6 @@ struct IconButtonStyle: ButtonStyle {
     }
 }
 
-/// Day / Week switcher drawn as a restrained segmented control.
-struct ViewModeSwitcher: View {
-    @Binding var mode: ViewMode
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(ViewMode.allCases) { m in
-                Button(m.label) { mode = m }
-                    .buttonStyle(.plain)
-                    .font(Theme.toolbar)
-                    .foregroundStyle(mode == m ? Theme.ink : Theme.inkMuted)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(mode == m ? Theme.surface : .clear)
-                            .shadow(color: mode == m ? .black.opacity(0.06) : .clear, radius: 1, y: 1)
-                    )
-                    .accessibilityAddTraits(mode == m ? [.isSelected] : [])
-            }
-        }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.hairline.opacity(0.8)))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("View")
-    }
-}
 
 /// Hairline rule, horizontal or vertical.
 struct Hairline: View {

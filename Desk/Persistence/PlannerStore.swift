@@ -42,6 +42,7 @@ final class PlannerStore {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var editors: [LocalDate: DayPageEditor] = [:]
     @ObservationIgnored private var weekEditors: [LocalDate: WeekPageEditor] = [:]
+    @ObservationIgnored private var projectEditors: [UUID: ProjectEditor] = [:]
     @ObservationIgnored private var touchedPages: Set<LocalDate> = []
     @ObservationIgnored private var touchedWeeks: Set<LocalDate> = []
 
@@ -82,7 +83,7 @@ final class PlannerStore {
     }
 
     var isEmpty: Bool {
-        count(DailyPage.self) == 0 && count(TimeBlock.self) == 0 && count(RecurrenceRule.self) == 0
+        count(DailyPage.self) == 0 && count(TimeBlock.self) == 0 && count(RecurrenceRule.self) == 0 && count(Project.self) == 0
     }
 
     // MARK: - Notebook pages
@@ -187,6 +188,66 @@ final class PlannerStore {
         return carried.count
     }
 
+    func weekReview(for weekStart: LocalDate) -> WeekReview? { fetchWeek(weekStart)?.review }
+
+    /// Saves the end-of-week review on its week (debounced like other notebook text). Views
+    /// that show whether a review is done re-derive when that changes.
+    func setWeekReview(_ review: WeekReview?, for weekStart: LocalDate) {
+        let page = fetchWeek(weekStart) ?? insertWeek(weekStart)
+        guard page.reviewRaw != review?.storageJSON else { return }
+        let wasCompleted = page.review?.isCompleted == true
+        page.review = review
+        page.updatedAt = now()
+        if (review?.isCompleted == true) != wasCompleted { revision &+= 1 }
+        touchedWeeks.insert(weekStart)
+        scheduleSave()
+    }
+
+    /// At the start of a new week, the week brain dump follows: unfinished tasks from every
+    /// earlier week move onto this week's list (finished ones stay on the week they were done),
+    /// and the notes of the most recent earlier week that has any are copied in above anything
+    /// already written here. Happens once per week, marked on the page, so clearing the text
+    /// afterwards never brings it back. Returns whether anything was carried.
+    @discardableResult
+    func carryOverWeek(into weekStart: LocalDate) -> Bool {
+        if fetchWeek(weekStart)?.carriedFromKey != nil { return false }
+        let key = weekStart.key
+        let earlier = fetch(FetchDescriptor<WeeklyPage>(
+            predicate: #Predicate { $0.weekStartKey < key },
+            sortBy: [SortDescriptor(\.weekStartKey)]))
+        guard let latest = earlier.last else { return false }
+
+        var carried: [TaskItem] = []
+        for page in earlier {
+            guard let start = LocalDate(key: page.weekStartKey) else { continue }
+            let tasks = weekEditors[start]?.tasks ?? page.tasks
+            let open = tasks.filter { !$0.isDone && !$0.isBlankText }
+            guard !open.isEmpty else { continue }
+            let finished = tasks.filter(\.isDone)
+            if let e = weekEditors[start] { e.tasks = finished } else { setWeekTasks(finished, for: start) }
+            carried += open
+        }
+        let notes = earlier.last { !$0.brainDump.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .map { weekEditors[LocalDate(key: $0.weekStartKey)!]?.brainDump ?? $0.brainDump }
+        guard !carried.isEmpty || notes != nil else { return false }
+
+        let editor = weekEditor(for: weekStart)
+        if !carried.isEmpty {
+            let present = Set(editor.tasks.map(\.id))
+            editor.tasks = carried.filter { !present.contains($0.id) } + editor.tasks
+        }
+        if let notes {
+            let current = editor.brainDump
+            editor.brainDump = current.isEmpty ? notes : notes + "\n\n" + current
+        }
+        let page = fetchWeek(weekStart) ?? insertWeek(weekStart)
+        page.carriedFromKey = latest.weekStartKey
+        page.updatedAt = now()
+        touchedWeeks.insert(weekStart)
+        scheduleSave()
+        return true
+    }
+
     func pageRecord(for date: LocalDate) -> PageRecord? { fetchPage(date)?.record }
     func weekRecord(for weekStart: LocalDate) -> WeekRecord? { fetchWeek(weekStart)?.record }
 
@@ -202,14 +263,203 @@ final class PlannerStore {
         return p
     }
 
+    // MARK: - Projects
+
+    /// Folders in sidebar order.
+    func folderRecords() -> [FolderRecord] {
+        fetch(FetchDescriptor<ProjectFolder>(sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)])).map(\.record)
+    }
+
+    func folderRecord(_ id: UUID) -> FolderRecord? { fetchFolder(id)?.record }
+
+    /// Projects in `folderID` (nil = top level), in sidebar order.
+    func projectRecords(in folderID: UUID?) -> [ProjectRecord] {
+        allProjects().filter { $0.folderID == folderID }.map(\.record)
+    }
+
+    func projectRecord(_ id: UUID) -> ProjectRecord? { fetchProject(id)?.record }
+
+    var projectCount: Int { count(Project.self) }
+
+    /// The editing object for a project, or nil once it has been deleted.
+    func projectEditor(for id: UUID) -> ProjectEditor? {
+        if let e = projectEditors[id] { return e }
+        guard let p = fetchProject(id) else { return nil }
+        let e = ProjectEditor(record: p.record, store: self)
+        projectEditors[id] = e
+        return e
+    }
+
+    /// Editors for every project in `folderID`, in sidebar order (rows observe these so a
+    /// title being typed updates the sidebar at once).
+    func projectEditors(in folderID: UUID?) -> [ProjectEditor] {
+        projectRecords(in: folderID).compactMap { projectEditor(for: $0.id) }
+    }
+
+    func setProjectTitle(_ title: String, for id: UUID) {
+        guard let p = fetchProject(id), p.title != title else { return }
+        p.title = title
+        p.updatedAt = now()
+        scheduleSave()
+    }
+
+    func setProjectNotes(_ notes: String, for id: UUID) {
+        guard let p = fetchProject(id), p.notes != notes else { return }
+        p.notes = notes
+        p.updatedAt = now()
+        scheduleSave()
+    }
+
+    func setProjectTasks(_ tasks: [TaskItem], for id: UUID) {
+        guard let p = fetchProject(id) else { return }
+        let kept = tasks.trimmedForStorage
+        guard p.tasks != kept else { return }
+        p.tasks = kept
+        p.updatedAt = now()
+        scheduleSave()
+    }
+
+    @discardableResult
+    func createFolder(named name: String) -> FolderRecord? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var created: FolderRecord?
+        projectTransaction("New Folder", folders: [], projects: []) {
+            let order = (fetch(FetchDescriptor<ProjectFolder>()).map(\.sortOrder).max() ?? -1) + 1
+            let f = ProjectFolder(name: trimmed.isEmpty ? "Untitled folder" : trimmed, sortOrder: order, now: now())
+            context.insert(f)
+            created = f.record
+            return ([f.id], [])
+        }
+        return created
+    }
+
+    func renameFolder(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let f = fetchFolder(id), !trimmed.isEmpty, f.name != trimmed else { return }
+        projectTransaction("Rename Folder", folders: [id], projects: []) {
+            f.name = trimmed
+            f.updatedAt = now()
+            return ([], [])
+        }
+    }
+
+    /// Removes a folder. Its projects are kept and move to the top level, after the ones
+    /// already there. Undo puts everything back.
+    func deleteFolder(_ id: UUID) {
+        guard let f = fetchFolder(id) else { return }
+        let inside = allProjects().filter { $0.folderID == id }
+        projectTransaction("Delete Folder", folders: [id], projects: Set(inside.map(\.id))) {
+            var order = (allProjects().filter { $0.folderID == nil }.map(\.sortOrder).max() ?? -1) + 1
+            for p in inside {
+                p.folderID = nil
+                p.sortOrder = order
+                p.updatedAt = now()
+                order += 1
+            }
+            context.delete(f)
+            return ([], [])
+        }
+    }
+
+    @discardableResult
+    func createProject(title: String = "", in folderID: UUID? = nil) -> ProjectRecord? {
+        let folder = folderID.flatMap { fetchFolder($0) }?.id
+        var created: ProjectRecord?
+        projectTransaction("New Project", folders: [], projects: []) {
+            let order = (allProjects().filter { $0.folderID == folder }.map(\.sortOrder).max() ?? -1) + 1
+            let p = Project(folderID: folder, title: title.trimmingCharacters(in: .whitespacesAndNewlines), sortOrder: order, now: now())
+            context.insert(p)
+            created = p.record
+            return ([], [p.id])
+        }
+        return created
+    }
+
+    /// Moves a project into `folderID` (nil = top level), after the projects already there.
+    func moveProject(_ id: UUID, to folderID: UUID?) {
+        guard let p = fetchProject(id), p.folderID != folderID else { return }
+        if let folderID, fetchFolder(folderID) == nil { return }
+        projectTransaction("Move Project", folders: [], projects: [id]) {
+            p.folderID = folderID
+            p.sortOrder = (allProjects().filter { $0.folderID == folderID && $0.id != id }.map(\.sortOrder).max() ?? -1) + 1
+            p.updatedAt = now()
+            return ([], [])
+        }
+    }
+
+    func deleteProject(_ id: UUID) {
+        guard let p = fetchProject(id) else { return }
+        projectTransaction("Delete Project", folders: [], projects: [id]) {
+            context.delete(p)
+            return ([], [])
+        }
+    }
+
+    private func allProjects() -> [Project] {
+        fetch(FetchDescriptor<Project>(sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]))
+    }
+
+    /// Drops editors whose project no longer exists (after undo/redo or a bulk change).
+    private func pruneProjectEditors() {
+        for id in projectEditors.keys where fetchProject(id) == nil { projectEditors[id] = nil }
+    }
+
+    // MARK: - Meeting transcripts
+
+    /// Every transcript, newest first.
+    func meetingRecords() -> [MeetingRecord] {
+        fetch(FetchDescriptor<MeetingNote>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).map(\.record)
+    }
+
+    /// Transcripts recorded for one calendar event on one day, newest first.
+    func meetingRecords(forEvent eventIdentifier: String, on date: LocalDate) -> [MeetingRecord] {
+        let key = date.key
+        let d = FetchDescriptor<MeetingNote>(predicate: #Predicate { $0.dateKey == key && $0.eventIdentifier == eventIdentifier },
+                                             sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        return fetch(d).map(\.record)
+    }
+
+    /// Saves a finished recording at once (a transcript is never left waiting on a debounce).
+    @discardableResult
+    func addMeeting(title: String, eventIdentifier: String?, startedAt: Date, endedAt: Date, transcript: String) -> MeetingRecord {
+        let note = MeetingNote(dateKey: calendar.localDate(from: startedAt).key, eventIdentifier: eventIdentifier,
+                               title: title.trimmingCharacters(in: .whitespacesAndNewlines), startedAt: startedAt,
+                               endedAt: endedAt, transcript: transcript, now: now())
+        context.insert(note)
+        revision &+= 1
+        flush()
+        return note.record
+    }
+
+    func renameMeeting(_ id: UUID, to title: String) {
+        guard let note = fetchMeeting(id) else { return }
+        note.title = title
+        revision &+= 1
+        scheduleSave()
+    }
+
+    /// Not undoable; the transcripts view confirms first.
+    func deleteMeeting(_ id: UUID) {
+        guard let note = fetchMeeting(id) else { return }
+        context.delete(note)
+        revision &+= 1
+        flush()
+    }
+
+    private func fetchMeeting(_ id: UUID) -> MeetingNote? {
+        var d = FetchDescriptor<MeetingNote>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return fetch(d).first
+    }
+
     // MARK: - Block mutations
 
     /// Creates a one-off block, or a weekly routine when the draft has weekdays.
     @discardableResult
-    func createBlock(_ draft: BlockDraft) -> EventOccurrence? {
+    func createBlock(_ draft: BlockDraft, undoName: String = "Add Block") -> EventOccurrence? {
         let d = normalized(draft)
         var createdID: String?
-        transaction("Add Block", blocks: [], rules: []) {
+        transaction(undoName, blocks: [], rules: []) {
             if d.isRecurring {
                 let rule = RecurrenceRule(title: d.title, category: d.category, note: d.note,
                                           startMinutes: d.startMinutes, endMinutes: d.endMinutes,
@@ -470,13 +720,35 @@ final class PlannerStore {
         var blocks: [BlockRecord]
         var rules: [RuleRecord]
         var overrides: [OverrideRecord]
+        var folderIDs: Set<UUID> = []
+        var projectIDs: Set<UUID> = []
+        var folders: [FolderRecord] = []
+        var projects: [ProjectRecord] = []
     }
 
-    private func snapshot(blocks: Set<UUID>, rules: Set<UUID>) -> Snapshot {
+    private func snapshot(blocks: Set<UUID>, rules: Set<UUID>, folders: Set<UUID> = [], projects: Set<UUID> = []) -> Snapshot {
         Snapshot(blockIDs: blocks, ruleIDs: rules,
                  blocks: blocks.compactMap { fetchBlock($0)?.record },
                  rules: rules.compactMap { fetchRule($0)?.record },
-                 overrides: overrides(forRules: Array(rules)).map(\.record))
+                 overrides: overrides(forRules: Array(rules)).map(\.record),
+                 folderIDs: folders, projectIDs: projects,
+                 folders: folders.compactMap { fetchFolder($0)?.record },
+                 projects: projects.compactMap { fetchProject($0)?.record })
+    }
+
+    /// The projects counterpart of `transaction`: scope is folders and projects.
+    private func projectTransaction(_ name: String, folders: Set<UUID>, projects: Set<UUID>,
+                                    _ body: () -> (folders: Set<UUID>, projects: Set<UUID>)) {
+        var before = snapshot(blocks: [], rules: [], folders: folders, projects: projects)
+        let created = body()
+        let scopeFolders = folders.union(created.folders)
+        let scopeProjects = projects.union(created.projects)
+        before.folderIDs = scopeFolders
+        before.projectIDs = scopeProjects
+        let after = snapshot(blocks: [], rules: [], folders: scopeFolders, projects: scopeProjects)
+        registerUndo(name: name, restoring: before, redoing: after)
+        pruneProjectEditors()
+        commit()
     }
 
     /// Runs `body` as an undoable transaction. `body` returns the IDs it created so they join
@@ -538,6 +810,25 @@ final class PlannerStore {
         for (id, record) in overrideRecords where !seen.contains(id) {
             context.insert(OccurrenceOverride(record: record))
         }
+        let folderRecords = Dictionary(uniqueKeysWithValues: s.folders.map { ($0.id, $0) })
+        for id in s.folderIDs {
+            switch (fetchFolder(id), folderRecords[id]) {
+            case (let existing?, let record?): existing.apply(record)
+            case (let existing?, nil): context.delete(existing)
+            case (nil, let record?): context.insert(ProjectFolder(record: record))
+            case (nil, nil): break
+            }
+        }
+        let projectRecords = Dictionary(uniqueKeysWithValues: s.projects.map { ($0.id, $0) })
+        for id in s.projectIDs {
+            switch (fetchProject(id), projectRecords[id]) {
+            case (let existing?, let record?): existing.applyPlacement(record)
+            case (let existing?, nil): context.delete(existing)
+            case (nil, let record?): context.insert(Project(record: record))
+            case (nil, nil): break
+            }
+        }
+        pruneProjectEditors()
         commit()
     }
 
@@ -603,7 +894,10 @@ final class PlannerStore {
             weeks: fetch(FetchDescriptor<WeeklyPage>(sortBy: [SortDescriptor(\.weekStartKey)])).map(\.record),
             blocks: fetch(FetchDescriptor<TimeBlock>(sortBy: [SortDescriptor(\.dateKey), SortDescriptor(\.startMinutes)])).map(\.record),
             rules: fetch(FetchDescriptor<RecurrenceRule>(sortBy: [SortDescriptor(\.createdAt)])).map(\.record),
-            overrides: fetch(FetchDescriptor<OccurrenceOverride>(sortBy: [SortDescriptor(\.originalDateKey)])).map(\.record))
+            overrides: fetch(FetchDescriptor<OccurrenceOverride>(sortBy: [SortDescriptor(\.originalDateKey)])).map(\.record),
+            folders: folderRecords(),
+            projects: allProjects().map(\.record),
+            meetings: meetingRecords())
     }
 
     static func decodeBackup(_ data: Data) throws -> BackupDocument {
@@ -629,6 +923,9 @@ final class PlannerStore {
         for r in doc.blocks { context.insert(TimeBlock(record: r)) }
         for r in doc.rules { context.insert(RecurrenceRule(record: r)) }
         for r in doc.overrides { context.insert(OccurrenceOverride(record: r)) }
+        for r in doc.folders { context.insert(ProjectFolder(record: r)) }
+        for r in doc.projects { context.insert(Project(record: r)) }
+        for r in doc.meetings { context.insert(MeetingNote(record: r)) }
     }
 
     /// Removes exactly the records `SeedData` adds for the week containing `date`, leaving
@@ -698,12 +995,16 @@ final class PlannerStore {
         for p in fetch(FetchDescriptor<TimeBlock>()) { context.delete(p) }
         for p in fetch(FetchDescriptor<RecurrenceRule>()) { context.delete(p) }
         for p in fetch(FetchDescriptor<OccurrenceOverride>()) { context.delete(p) }
+        for p in fetch(FetchDescriptor<ProjectFolder>()) { context.delete(p) }
+        for p in fetch(FetchDescriptor<Project>()) { context.delete(p) }
+        for p in fetch(FetchDescriptor<MeetingNote>()) { context.delete(p) }
     }
 
     /// Call after bulk replacement so editors and undo don't refer to stale objects.
     func afterBulkChange() {
         editors.removeAll()
         weekEditors.removeAll()
+        projectEditors.removeAll()
         touchedPages.removeAll()
         touchedWeeks.removeAll()
         undoManager.removeAllActions()
@@ -771,6 +1072,51 @@ final class PlannerStore {
         guard !ids.isEmpty else { return [] }
         return fetch(FetchDescriptor<OccurrenceOverride>(predicate: #Predicate { ids.contains($0.ruleID) }))
     }
+
+    private func fetchFolder(_ id: UUID) -> ProjectFolder? {
+        var d = FetchDescriptor<ProjectFolder>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return fetch(d).first
+    }
+
+    private func fetchProject(_ id: UUID) -> Project? {
+        var d = FetchDescriptor<Project>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return fetch(d).first
+    }
+}
+
+/// View-facing editing object for one project: its title, notes and task list write through
+/// to the store synchronously (disk save debounced), like a notebook page. Where the project
+/// sits (folder, order) is changed through store transactions instead, so it can be undone.
+@MainActor
+@Observable
+final class ProjectEditor: Identifiable {
+    let id: UUID
+    let createdAt: Date
+    var title: String {
+        didSet { store?.setProjectTitle(title, for: id) }
+    }
+    var notes: String {
+        didSet { store?.setProjectNotes(notes, for: id) }
+    }
+    var tasks: [TaskItem] {
+        didSet { store?.setProjectTasks(tasks, for: id) }
+    }
+    @ObservationIgnored private weak var store: PlannerStore?
+
+    init(record: ProjectRecord, store: PlannerStore?) {
+        self.id = record.id
+        self.createdAt = record.createdAt
+        self.title = record.title
+        self.notes = record.notes
+        self.tasks = record.tasks
+        self.store = store
+    }
+
+    var isUntitled: Bool { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var displayTitle: String { isUntitled ? "Untitled project" : title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var openTaskCount: Int { tasks.filter { !$0.isDone && !$0.isBlankText }.count }
 }
 
 /// View-facing editing object for one day's notebook. Writes through to the store

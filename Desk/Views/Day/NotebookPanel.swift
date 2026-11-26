@@ -4,8 +4,17 @@ import SwiftUI
 /// WEEK BRAIN DUMP shared by every day of that week.
 struct NotebookPanel: View {
     @Environment(AppState.self) private var appState
+    @Environment(PlannerStore.self) private var store
     let editor: DayPageEditor
     let weekEditor: WeekPageEditor
+
+    /// On the last two days of a week whose review hasn't been done, a quiet way in.
+    private var showsReviewNudge: Bool {
+        let _ = store.revision
+        let days = appState.calendar.weekDays(containing: editor.date)
+        guard days.suffix(2).contains(editor.date) else { return false }
+        return store.weekReview(for: weekEditor.weekStart)?.isCompleted != true
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -41,6 +50,14 @@ struct NotebookPanel: View {
                             .font(Theme.caption)
                             .foregroundStyle(Theme.inkFaint)
                             .lineLimit(1)
+                        if showsReviewNudge {
+                            Button("Review the week →") { appState.openWeeklyReview() }
+                                .buttonStyle(.plain)
+                                .font(Theme.caption)
+                                .foregroundStyle(Theme.accent)
+                                .help("Weekly review (⇧⌘R)")
+                                .accessibilityIdentifier("day.reviewNudge")
+                        }
                         Spacer(minLength: 0)
                         TaskCount(tasks: weekEditor.tasks.visible(on: editor.date, calendar: appState.calendar))
                         TaskSuggestionsButton(
