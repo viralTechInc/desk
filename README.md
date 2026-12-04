@@ -1,7 +1,11 @@
 # Desk
 
-A calm, private, notebook-first personal planner for macOS. A weekly calendar to
+A calm, private, notebook-first personal planner for Mac and iPhone. A weekly calendar to
 organize life; a daily notebook to organize the mind.
+
+![Desk for iPhone: the Plan and Schedule halves of a day, the month, and dark mode](docs/screenshots/iphone.png)
+
+**On the Mac**
 
 - **Day** — the notebook page: TOP PRIORITIES, a freeform BRAIN DUMP, and the day's
   SCHEDULE side by side. The whole day (06:00–22:00 by default) fits on screen without scrolling.
@@ -17,36 +21,79 @@ organize life; a daily notebook to organize the mind.
   Record a meeting and Desk saves a transcript of you and the other people on the call. All
   speech is turned into text on this Mac.
 
-Everything is stored on your Mac. No account, no telemetry. The network is used only for the
+**On the iPhone** (a younger, smaller app; see [Desk for iPhone](#desk-for-iphone))
+
+- **Day** — *Plan* (top priorities, what's up next, tasks and free writing) and *Schedule* (the
+  day's hours; touch and hold, then drag, to block out time).
+- **Month** — a dot per block; tap a day to open it.
+- **Partner view** — read the desk someone shares with you from their Mac.
+
+Everything is stored on your own devices. No account, no telemetry. The network is used only for the
 accounts you connect: the Gmail accounts under Settings → Accounts, and the weekly review's
 check step when you point it at Claude with your own API key (Apple Intelligence on the Mac
 is the default).
 
+## Get it running
+
+There are no downloads yet: you build Desk yourself with Xcode. You need a Mac with macOS 14 or
+later and Xcode 16 or later (developed with Xcode 27). Neither app needs an Apple Developer
+account to try.
+
+**Mac app**
+
+```bash
+brew install xcodegen
+```
+
+```bash
+xcodegen generate
+```
+
+```bash
+open Desk.xcodeproj
+```
+
+Press ⌘R. The app is signed to run on the Mac that built it.
+
+**iPhone app, in the Simulator**
+
+```bash
+open DeskiOS.xcodeproj
+```
+
+Pick an iPhone simulator and press ⌘R. No xcodegen needed.
+
+**iPhone app, on your own iPhone**
+
+Signing needs your Apple ID and a bundle identifier of your own:
+
+```bash
+cp Config/Local.example.xcconfig Config/Local.xcconfig
+```
+
+Open `Config/Local.xcconfig` and fill in your Team ID and a bundle identifier nobody else uses
+(for example `com.yourname.desk`). The file is git-ignored. Then open `DeskiOS.xcodeproj`, plug
+in the iPhone, choose it as the destination and press ⌘R. The first time, the iPhone asks you to
+turn on Developer Mode (Settings → Privacy & Security). With a free Apple ID the app stops
+opening after 7 days until you run it from Xcode again; with a paid developer account it lasts
+a year.
+
 ## Platform
 
-Native macOS app: **Swift 6 · SwiftUI · SwiftData**, deployment target macOS 14 (Sonoma).
-Chosen because the full native toolchain (Xcode 27, Swift 6.4) was available; the web
-fallback was not needed. The Xcode project is generated from `project.yml` with
-[xcodegen](https://github.com/yonaskolb/XcodeGen), so the generated `Desk.xcodeproj` is not committed.
-
-## Prerequisites
-
-- macOS 14 or later to run; macOS 14+ with Xcode 16 or later to build (developed with Xcode 27).
-- `brew install xcodegen` (only needed to regenerate the project file).
-
-## Run the prebuilt app
-
-`dist/Desk.app` (also zipped as `dist/Desk.zip`) is an ad-hoc signed Release build. On first
-launch macOS may ask you to confirm opening an app from an unidentified developer:
-right-click → Open, or allow it under System Settings → Privacy & Security.
+Native apps: **Swift 6 · SwiftUI · SwiftData**. The Mac app targets macOS 14 (Sonoma), the
+iPhone app iOS 17. The Mac's Xcode project is generated from `project.yml` with
+[xcodegen](https://github.com/yonaskolb/XcodeGen), so `Desk.xcodeproj` is not committed; the
+iPhone's `DeskiOS.xcodeproj` is. Both read the team, bundle identifier and signing identity from
+`Config/Signing.xcconfig`, which picks up your own `Config/Local.xcconfig` when there is one.
 
 ## Giving Desk to someone else (TestFlight)
 
-Easiest: in Xcode, Product → Archive, then Distribute App → TestFlight & App Store (the team
-and automatic signing are set in `project.yml`). `scripts/testflight.sh` does the same from the
+This needs a paid Apple Developer account and your own team and bundle identifier in
+`Config/Local.xcconfig`. In Xcode, Product → Archive, then Distribute App → TestFlight & App
+Store. `scripts/testflight.sh` does the same for the Mac app from the
 terminal. The tester installs the TestFlight app from the Mac App Store, accepts
 the invitation and gets every new build automatically — no Gatekeeper warning, no zip files.
-One-time setup (an App Store Connect app record for `ca.viraltech.desk`, an App Store Connect
+One-time setup (an App Store Connect app record for your bundle identifier, an App Store Connect
 API key, and a git-ignored `.testflight.env` with the team ID and key) is described at the top
 of the script. Each run gets a fresh build number from the UTC time, so uploads never collide.
 `scripts/dist.sh` is the local equivalent: an ad-hoc signed build into `dist/`.
@@ -62,8 +109,8 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -configuration Release -destinat
 ```
 
 The app lands in `build/ReleaseDD/Build/Products/Release/Desk.app`. Or open `Desk.xcodeproj`
-in Xcode and press ⌘R. Signing is ad-hoc (`CODE_SIGN_IDENTITY: "-"`); set your own team in
-`project.yml` if you want a Developer ID build.
+in Xcode and press ⌘R. Without a `Config/Local.xcconfig` the build is signed to run locally
+(`CODE_SIGN_IDENTITY = -`); put your own team there if you want it signed with your team.
 
 ## Tests
 
@@ -301,7 +348,8 @@ few seconds to a minute of delay (iCloud Drive's), longer if a Mac is asleep.
 
 `DeskiOS.xcodeproj` is a separate iPhone app (iOS 17+, light and dark) beside the Mac one: open it
 in Xcode, pick an iPhone simulator and press ⌘R. It needs no xcodegen; the project lists folders,
-not files, so new files under `DeskiOS/` are picked up on their own.
+not files, so new files under `DeskiOS/` are picked up on their own. To run it on a real iPhone,
+see [Get it running](#get-it-running).
 
 - **Day** has two halves: *Plan* (top priorities, what's up next, the brain dump's tasks and free
   writing) and *Schedule* (the day's hours; touch and hold the grid, then drag, to block out time,
@@ -312,6 +360,10 @@ not files, so new files under `DeskiOS/` are picked up on their own.
 - The iPhone keeps its own planner on the phone. It can also *read* the desks in a shared folder
   (the second avatar, or the + beside yours): the same `<name>.desk.json` files the Macs write.
   It never writes there. Nothing syncs between a Mac and the phone yet.
+- To see a shared desk: on the Mac, Settings → Sharing, choose a folder in iCloud Drive. On the
+  iPhone, tap the + beside your avatar, *Choose Shared Folder…*, and pick the same folder in Files.
+- The phone's planner lives only in the app on that phone (it is part of the iPhone's own iCloud
+  or computer backup). There is no export on the iPhone yet, and deleting the app deletes it.
 - Colours are the design file's variables under the same names in `DeskiOS/Resources/Assets.xcassets`
   (dark values from the design, light values from the Mac's light theme).
 - To see the design's sample day, turn on `DESK_DEMO` (and `DESK_DEMO_TIME`) in the scheme's Run
@@ -396,6 +448,8 @@ covers the container.
 
 ## Known limitations
 
+- The iPhone app is new: Day and Month only (no Week, Projects, Inbox, weekly review or voice),
+  no calendar events, and no sync with the Mac beyond reading a shared desk.
 - Recurrence is weekly-on-selected-weekdays only (no monthly/yearly/interval rules); routines
   have no end date in the UI.
 - Blocks live within one day (no overnight blocks); the timeline shows 00:00–24:00 at most.
@@ -407,3 +461,7 @@ covers the container.
   reads a compact version of the week (a few thousand characters), Claude the full one.
 - `dist/` builds are ad-hoc signed: Gatekeeper requires a one-time right-click → Open. TestFlight
   builds (scripts/testflight.sh) are signed with your team and open normally.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

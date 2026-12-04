@@ -1,0 +1,14 @@
+// Signing for both apps (Desk for Mac and Desk for iPhone).
+//
+// These defaults need no Apple Developer account: the Mac app is signed to run on the Mac
+// that built it, and the iPhone app runs in the Simulator.
+//
+// To put Desk on your own iPhone, or to sign the Mac app with your team, copy
+// Local.example.xcconfig to Local.xcconfig (it is git-ignored) and fill it in.
+
+DESK_BUNDLE_ID = ca.viraltech.desk
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+
+#include? "Local.xcconfig"

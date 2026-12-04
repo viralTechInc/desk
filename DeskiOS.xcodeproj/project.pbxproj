@@ -8,6 +8,7 @@
 
 /* Begin PBXFileReference section */
 		D05C00000000000000000A01 /* Desk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Desk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D05C00000000000000000A02 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -72,6 +73,7 @@
 			children = (
 				D05C00000000000000000C01 /* DeskiOS */,
 				D05C00000000000000000F04 /* Shared with the Mac app */,
+				D05C00000000000000000A02 /* Signing.xcconfig */,
 				D05C00000000000000000F03 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -180,6 +182,7 @@
 /* Begin XCBuildConfiguration section */
 		D05C00000000000000001001 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D05C00000000000000000A02 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -213,6 +216,7 @@
 		};
 		D05C00000000000000001002 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D05C00000000000000000A02 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -242,9 +246,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 6ADU8TK7HV;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DeskiOS/Resources/Info.plist;
@@ -258,7 +260,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ca.viraltech.desk;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESK_BUNDLE_ID)";
 				PRODUCT_NAME = Desk;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -274,9 +276,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 6ADU8TK7HV;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DeskiOS/Resources/Info.plist;
@@ -290,7 +290,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ca.viraltech.desk;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESK_BUNDLE_ID)";
 				PRODUCT_NAME = Desk;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

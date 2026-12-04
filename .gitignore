@@ -9,3 +9,5 @@ xcuserdata/
 .build/
 /dist/
 /.testflight.env
+# Your own team and bundle identifier (see Config/Local.example.xcconfig).
+/Config/Local.xcconfig

@@ -39,7 +39,7 @@ enum DemoContent {
     /// (the frames' coral deep-work block is "fitness" red, its sage gym block "personal" green).
     private static func mine(today: LocalDate, calendar: DeskCalendar, now: Date) -> BackupDocument {
         var blocks = [
-            block(today, "Archetype — paywall copy", h(13, 30), h(15), .work, now: now),
+            block(today, "Client work — landing page copy", h(13, 30), h(15), .work, now: now),
             block(today, "Gym — push day", h(15, 30), h(16, 30), .personal, now: now),
             block(today, "Inbox zero", h(17), h(17, 45), .admin, now: now),
             block(today, "Deep work — Desk iOS", h(19), h(21), .fitness, now: now),
@@ -58,7 +58,7 @@ enum DemoContent {
         }
         let page = PageRecord(
             date: today,
-            priorities: ["Finish Desk iPhone mockups", "Send the Jumi proposal"],
+            priorities: ["Finish Desk iPhone mockups", "Send the project proposal"],
             brainDump: "Idea — lock-screen widget that shows the current block and a countdown to the next one.",
             tasks: [
                 TaskItem(text: "Email accountant about Q4 filings"),

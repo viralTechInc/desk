@@ -1,0 +1,11 @@
+// Copy this file to Local.xcconfig (same folder) and fill it in. Local.xcconfig is git-ignored.
+//
+// Your 10-character Team ID: developer.apple.com → Account → Membership details.
+// A free Apple ID works for running on your own iPhone (the app then expires after 7 days).
+DEVELOPMENT_TEAM = XXXXXXXXXX
+
+// A bundle identifier nobody else has registered, e.g. com.yourname.desk.
+DESK_BUNDLE_ID = com.yourname.desk
+
+// Sign the Mac app with your team as well (needed for TestFlight; optional otherwise).
+CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Development
