@@ -12,14 +12,18 @@ struct DeskiOSApp: App {
         WindowGroup {
             RootScreen()
                 .environment(model)
+                .onChange(of: model.store.saveState) {
+                    if case .saved = model.store.saveState { model.sync.noteLocalChange() }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 model.becameActive()
             default:
-                // Notebook text is saved on a short delay; write it out before the app can be suspended.
-                model.store.flush()
+                // Notebook text is saved on a short delay; write it out, and pass it on to
+                // the other devices, before the app can be suspended.
+                model.leftForeground()
             }
         }
     }

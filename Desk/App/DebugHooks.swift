@@ -72,6 +72,7 @@ enum DebugHooks {
                 state.showPartner(state.viewingPartnerID == nil ? model.sharing.partners.first?.id : nil)
             case "publish": model.sharing.publishNow()
             case "reloadShare": model.sharing.reload()
+            case "syncDevices": model.sync.syncBlocking()
             case "help": state.showShortcutHelp = true
             case "closeReview": state.showWeeklyReview = false
             case "review":

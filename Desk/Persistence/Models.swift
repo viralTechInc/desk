@@ -290,6 +290,13 @@ enum DeskSchema {
     /// Bumped whenever the backup/model layout changes.
     static let backupVersion = 1
 
+    /// True when a developer override points Desk at a throwaway planner. Such a run must
+    /// never join the owner's device sync.
+    static var isScratchStore: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return !(env["DESK_SCRATCH_STORE"] ?? "").isEmpty || !(env["DESK_STORE_PATH"] ?? "").isEmpty
+    }
+
     /// Default on-disk location: ~/Library/Application Support/Desk/Desk.store
     /// (inside the app's sandbox container when sandboxed).
     static func storeURL() throws -> URL {

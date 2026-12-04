@@ -1022,6 +1022,148 @@ final class PlannerStore {
         }
     }
 
+    // MARK: - Device sync
+
+    /// What "Sync my devices" works on: everything except meeting transcripts, which stay
+    /// on the device that recorded them.
+    func syncDocument() -> BackupDocument {
+        var doc = backupDocument()
+        doc.meetings = []
+        return doc
+    }
+
+    /// Makes the planner match `target` (the merged result of every device), touching only
+    /// what differs: rows are changed in place, pages being edited keep their editors, and
+    /// meeting transcripts are left alone. Returns whether anything changed.
+    @discardableResult
+    func applySync(_ target: BackupDocument) -> Bool {
+        let current = syncDocument()
+        guard !current.hasSameContent(as: target) else { return false }
+
+        // Daily pages. A page missing from the target has been emptied everywhere.
+        let wantedPages = Dictionary(target.pages.map { ($0.date, $0) }, uniquingKeysWith: { a, _ in a })
+        for old in current.pages where wantedPages[old.date] == nil {
+            if let model = fetchPage(old.date) { context.delete(model) }
+            editors[old.date]?.load(priorities: [], brainDump: "", tasks: [])
+        }
+        let currentPages = Dictionary(current.pages.map { ($0.date, $0) }, uniquingKeysWith: { a, _ in a })
+        for r in target.pages {
+            let old = currentPages[r.date]
+            if let old, old.priorities == r.priorities, old.brainDump == r.brainDump, old.tasks == r.tasks { continue }
+            if let model = fetchPage(r.date) {
+                model.priorities = r.priorities
+                model.brainDump = r.brainDump
+                model.tasks = r.tasks
+                model.updatedAt = r.updatedAt
+            } else {
+                context.insert(DailyPage(record: r))
+            }
+            editors[r.date]?.load(priorities: r.priorities, brainDump: r.brainDump, tasks: r.tasks)
+        }
+
+        // Weekly pages.
+        let wantedWeeks = Dictionary(target.weeks.map { ($0.weekStart, $0) }, uniquingKeysWith: { a, _ in a })
+        for old in current.weeks where wantedWeeks[old.weekStart] == nil {
+            if let model = fetchWeek(old.weekStart) { context.delete(model) }
+            weekEditors[old.weekStart]?.load(intentions: [], brainDump: "", tasks: [])
+        }
+        let currentWeeks = Dictionary(current.weeks.map { ($0.weekStart, $0) }, uniquingKeysWith: { a, _ in a })
+        for r in target.weeks {
+            if let old = currentWeeks[r.weekStart], old.intentions == r.intentions, old.brainDump == r.brainDump,
+               old.tasks == r.tasks, old.carriedFrom == r.carriedFrom, old.review == r.review { continue }
+            if let model = fetchWeek(r.weekStart) {
+                model.intentions = r.intentions
+                model.brainDump = r.brainDump
+                model.tasks = r.tasks
+                model.carriedFromKey = r.carriedFrom?.key
+                model.review = r.review
+                model.updatedAt = r.updatedAt
+            } else {
+                context.insert(WeeklyPage(record: r))
+            }
+            weekEditors[r.weekStart]?.load(intentions: r.intentions, brainDump: r.brainDump, tasks: r.tasks)
+        }
+
+        // Blocks, routines and folders: whole records, by id.
+        let wantedBlocks = Dictionary(target.blocks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for old in current.blocks {
+            switch wantedBlocks[old.id] {
+            case nil: if let model = fetchBlock(old.id) { context.delete(model) }
+            case let r? where r != old: fetchBlock(old.id)?.apply(r)
+            default: break
+            }
+        }
+        let haveBlocks = Set(current.blocks.map(\.id))
+        for r in target.blocks where !haveBlocks.contains(r.id) { context.insert(TimeBlock(record: r)) }
+
+        let wantedRules = Dictionary(target.rules.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for old in current.rules {
+            switch wantedRules[old.id] {
+            case nil: if let model = fetchRule(old.id) { context.delete(model) }
+            case let r? where r != old: fetchRule(old.id)?.apply(r)
+            default: break
+            }
+        }
+        let haveRules = Set(current.rules.map(\.id))
+        for r in target.rules where !haveRules.contains(r.id) { context.insert(RecurrenceRule(record: r)) }
+
+        let wantedFolders = Dictionary(target.folders.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for old in current.folders {
+            switch wantedFolders[old.id] {
+            case nil: if let model = fetchFolder(old.id) { context.delete(model) }
+            case let r? where r != old: fetchFolder(old.id)?.apply(r)
+            default: break
+            }
+        }
+        let haveFolders = Set(current.folders.map(\.id))
+        for r in target.folders where !haveFolders.contains(r.id) { context.insert(ProjectFolder(record: r)) }
+
+        // Overrides are one per occurrence (routine + day), whatever id each device gave its own.
+        func occurrence(_ r: OverrideRecord) -> String { SyncKey.override(rule: r.ruleID, original: r.originalDate) }
+        let wantedOverrides = Dictionary(target.overrides.map { (occurrence($0), $0) }, uniquingKeysWith: { a, _ in a })
+        var haveOverrides: Set<String> = []
+        for old in current.overrides {
+            let key = occurrence(old)
+            guard haveOverrides.insert(key).inserted, let r = wantedOverrides[key] else {
+                // Gone everywhere, or a second override of the same occurrence.
+                let id = old.id
+                for model in fetch(FetchDescriptor<OccurrenceOverride>(predicate: #Predicate { $0.id == id })) { context.delete(model) }
+                continue
+            }
+            if r != old, let model = fetchOverride(ruleID: old.ruleID, originalDate: old.originalDate) {
+                model.apply(r)
+                if model.id != r.id { model.id = r.id }
+            }
+        }
+        for r in target.overrides where !haveOverrides.contains(occurrence(r)) { context.insert(OccurrenceOverride(record: r)) }
+
+        // Projects: their text is edited live, so an open editor follows.
+        let wantedProjects = Dictionary(target.projects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for old in current.projects {
+            guard let r = wantedProjects[old.id] else {
+                if let model = fetchProject(old.id) { context.delete(model) }
+                continue
+            }
+            if r.folderID == old.folderID, r.sortOrder == old.sortOrder, r.title == old.title, r.notes == old.notes,
+               r.tasks == old.tasks, r.createdAt == old.createdAt { continue }
+            guard let model = fetchProject(old.id) else { continue }
+            model.folderID = r.folderID
+            model.sortOrder = r.sortOrder
+            model.title = r.title
+            model.notes = r.notes
+            model.tasks = r.tasks
+            model.createdAt = r.createdAt
+            model.updatedAt = r.updatedAt
+            projectEditors[r.id]?.load(title: r.title, notes: r.notes, tasks: r.tasks)
+        }
+        let haveProjects = Set(current.projects.map(\.id))
+        for r in target.projects where !haveProjects.contains(r.id) { context.insert(Project(record: r)) }
+
+        pruneProjectEditors()
+        commit()
+        return true
+    }
+
     // MARK: - Fetch helpers
 
     private func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> [T] {
@@ -1114,6 +1256,16 @@ final class ProjectEditor: Identifiable {
         self.store = store
     }
 
+    /// Shows what another device wrote, without writing it back to the store.
+    func load(title: String, notes: String, tasks: [TaskItem]) {
+        let owner = store
+        store = nil
+        defer { store = owner }
+        if self.title != title { self.title = title }
+        if self.notes != notes { self.notes = notes }
+        if self.tasks.trimmedForStorage != tasks { self.tasks = tasks }
+    }
+
     var isUntitled: Bool { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var displayTitle: String { isUntitled ? "Untitled project" : title.trimmingCharacters(in: .whitespacesAndNewlines) }
     var openTaskCount: Int { tasks.filter { !$0.isDone && !$0.isBlankText }.count }
@@ -1148,6 +1300,17 @@ final class DayPageEditor {
     var isBlank: Bool {
         brainDump.isEmpty && tasks.trimmedForStorage.isEmpty
             && priorities.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// Shows what another device wrote, without writing it back to the store. Only the
+    /// parts that differ are touched, so typing elsewhere on the page is not disturbed.
+    func load(priorities: [String], brainDump: String, tasks: [TaskItem]) {
+        let owner = store
+        store = nil
+        defer { store = owner }
+        if Self.trimmed(self.priorities) != priorities { self.priorities = Self.padded(priorities) }
+        if self.brainDump != brainDump { self.brainDump = brainDump }
+        if self.tasks.trimmedForStorage != tasks { self.tasks = tasks }
     }
 
     func setPriority(_ text: String, at index: Int) {
@@ -1221,5 +1384,19 @@ final class WeekPageEditor {
         guard intentions.indices.contains(index), intentions[index] != text else { return }
         intentions[index] = text
         store?.setIntentions(DayPageEditor.trimmed(intentions), for: weekStart)
+    }
+
+    /// Shows what another device wrote, without writing it back to the store.
+    func load(intentions: [String], brainDump: String, tasks: [TaskItem]) {
+        let owner = store
+        store = nil
+        defer { store = owner }
+        if DayPageEditor.trimmed(self.intentions) != intentions {
+            var rows = intentions
+            while rows.count < Self.rows { rows.append("") }
+            self.intentions = Array(rows.prefix(Self.rows))
+        }
+        if self.brainDump != brainDump { self.brainDump = brainDump }
+        if self.tasks.trimmedForStorage != tasks { self.tasks = tasks }
     }
 }

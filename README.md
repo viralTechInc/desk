@@ -28,6 +28,9 @@ organize life; a daily notebook to organize the mind.
 - **Month** — a dot per block; tap a day to open it.
 - **Partner view** — read the desk someone shares with you from their Mac.
 
+**On both** — *Sync my devices* keeps one planner on your Mac and your iPhone through a folder
+in your own iCloud Drive (see [The same planner on your Mac and iPhone](#the-same-planner-on-your-mac-and-iphone)).
+
 Everything is stored on your own devices. No account, no telemetry. The network is used only for the
 accounts you connect: the Gmail accounts under Settings → Accounts, and the weekly review's
 check step when you point it at Claude with your own API key (Apple Intelligence on the Mac
@@ -126,6 +129,14 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
   Gmail (unread listing across accounts, history catch-up, expired history, mark-read on
   open, read-only accounts, filing and labels, connect / disconnect, search, MIME and RFC 2047
   parsing, HTML sanitising, PKCE).
+- Device sync: 25 tests. The merge engine alone (edits made on two devices at once, delete
+  versus edit, the first merge of two different planners, clock skew, three devices, deletions
+  forgotten after 180 days) and the whole path with two or three planners syncing through a
+  temporary folder (first merge with its backup, a page being typed in, undo, a lost planner
+  file, relaunch, partner files left alone).
+- `scripts/sync-check.sh` — the same thing outside the test runner: two planner files on disk,
+  each opened by its own process, and a plain temporary folder between them. It prints what
+  each planner holds after every step. No app, no iCloud, nothing of yours is touched.
 - `DeskUITests` — 5 interaction tests driven by real system events: drag-to-create, move,
   resize and undo; letter shortcuts never typing into notes; notes and priorities surviving
   rapid navigation and relaunch; a block created in one view showing in the other; weekly
@@ -344,6 +355,62 @@ changes, on activation, and every 20 seconds. A Desk never writes another Desk's
 nothing you do can alter your partner's planner. *Stop Sharing* removes your file. Expect a
 few seconds to a minute of delay (iCloud Drive's), longer if a Mac is asleep.
 
+## The same planner on your Mac and iPhone
+
+*Sync my devices* keeps your own planner the same on every device you turn it on for. Like
+partner sharing it goes through a folder, with no server and no account, but it works both
+ways: what you change on one device changes on the others.
+
+1. In Finder, make a folder in iCloud Drive that only you can see, for example *Desk Sync*.
+   Don't use the folder you share with a partner: the sync files hold everything, projects
+   included.
+2. On the Mac: **Settings (⌘,) → Sharing → Sync my devices → Choose Sync Folder…**
+3. On the iPhone: tap the + beside your avatar, then **Sync my devices → Choose Sync Folder…**
+   and pick the same folder in Files.
+4. The second device shows what is already in the folder and asks before merging. It then saves
+   a backup of its own planner and merges: blocks, routines, notes, tasks and projects from
+   both are kept. Nothing is replaced on first sync.
+
+What to expect:
+
+- **What syncs:** day pages (priorities, brain dump, tasks), weeks (intentions, brain dump,
+  tasks, the review's answers), blocks, routines and their exceptions, projects and folders.
+  **What doesn't:** meeting transcripts, mail, calendar events, settings and the partner
+  folder. Those stay on the device they are on.
+- **The latest change wins,** piece by piece: a block, a routine, a task, a page's priorities
+  and its brain dump are each decided on their own, so checking a task on the phone never
+  undoes what you typed on the Mac. A change made after a device has seen the other's always
+  wins, whatever the two clocks say. Only for changes made on two devices that had not yet
+  seen each other do the clocks decide, so a badly wrong clock can pick the older one. For free
+  text and priority lines edited on both sides, Desk keeps both rather than choose (you may
+  have to delete a duplicate line).
+- **Deleting is deleting everywhere,** unless the other device changed that same thing later,
+  in which case it stays. Deletions are remembered for 180 days; a device that was away longer
+  than that can bring old things back.
+- **Importing a backup** on the Mac while sync is on replaces the planner on every device.
+- **The iPhone syncs while Desk is open** (and once more as you leave it). It does not sync in
+  the background, so open it to pick up what the Mac changed. Expect iCloud Drive's own
+  delay: a few seconds to a minute or more.
+- **Backups:** before the first merge with a device, and before any merge that would remove
+  more than 20 things, Desk saves a full backup (the *Export Backup* format) beside the
+  planner in `Sync Backups/` (the last 10 are kept) and puts a copy in the sync folder's
+  `Backups/`, which is where you reach the iPhone's. *File → Import Backup…* on the Mac
+  restores one. If the backup can't be written, the merge does not happen.
+- **Stop Syncing** removes that device's file from the folder. Every planner stays as it is,
+  and they drift apart from then on.
+
+How it works: each device writes one file, `sync-<device id>.desksync.json`, and never touches
+another device's. The file holds the planner plus a stamp for every piece (when it last
+changed, on which device, and that device's change counter) and what the device has seen of
+the others; deleted pieces keep their stamp. Reading the other files, a device takes whatever
+is newer than what it has seen, applies it to its planner, and rewrites its own file. Partner
+files end in `.desk.json` and sync files in `.desksync.json`: neither feature reads the other's.
+The engine is `Desk/Persistence/SyncEngine.swift` (pure values) and the folder work is
+`DeviceSync.swift`, both compiled into the Mac and the iPhone app.
+
+This is new. It is covered by unit tests and a scripted run through a local folder; see
+[Known limitations](#known-limitations) for what has not been proven yet.
+
 ## Desk for iPhone
 
 `DeskiOS.xcodeproj` is a separate iPhone app (iOS 17+, light and dark) beside the Mac one: open it
@@ -357,17 +424,22 @@ see [Get it running](#get-it-running).
 - The planner's rules and storage are the Mac app's own files, compiled into the iPhone target as
   they are: `Desk/Domain`, `Desk/Persistence` and `Desk/Calendar` (without `CalendarService`). A
   Mac-only API added to one of those folders breaks the iPhone build.
-- The iPhone keeps its own planner on the phone. It can also *read* the desks in a shared folder
-  (the second avatar, or the + beside yours): the same `<name>.desk.json` files the Macs write.
-  It never writes there. Nothing syncs between a Mac and the phone yet.
+- The iPhone keeps its own planner on the phone. With *Sync my devices* on (the + beside your
+  avatar) it is the same planner as the Mac's, merged through a folder in your iCloud Drive
+  while Desk is open; see [The same planner on your Mac and iPhone](#the-same-planner-on-your-mac-and-iphone).
+  Without it, nothing leaves the phone.
+- It can also *read* the desks in a shared folder (the second avatar, or the + beside yours):
+  the same `<name>.desk.json` files the Macs write. It never writes to a partner's folder.
 - To see a shared desk: on the Mac, Settings → Sharing, choose a folder in iCloud Drive. On the
   iPhone, tap the + beside your avatar, *Choose Shared Folder…*, and pick the same folder in Files.
-- The phone's planner lives only in the app on that phone (it is part of the iPhone's own iCloud
-  or computer backup). There is no export on the iPhone yet, and deleting the app deletes it.
+- The phone's planner lives in the app on that phone (it is part of the iPhone's own iCloud
+  or computer backup). There is no export on the iPhone yet; deleting the app deletes its copy,
+  and only a Mac you sync with still has the planner.
 - Colours are the design file's variables under the same names in `DeskiOS/Resources/Assets.xcassets`
   (dark values from the design, light values from the Mac's light theme).
 - To see the design's sample day, turn on `DESK_DEMO` (and `DESK_DEMO_TIME`) in the scheme's Run
-  arguments: a throwaway in-memory planner with a sample partner; the real planner is not opened.
+  arguments: a throwaway in-memory planner with a sample partner; the real planner is not opened,
+  and sync is off.
 - `swift scripts/make-icon-ios.swift DeskiOS/Resources/Assets.xcassets/AppIcon.appiconset` redraws the icon.
 
 ## Architecture
@@ -389,7 +461,10 @@ Desk/
                OccurrenceOverride, ProjectFolder, Project), Records (Codable mirrors used for undo
                snapshots and backups),
                PlannerStore (all reads/writes; transactional mutations with snapshot undo;
-               debounced notebook saves), SeedData (opt-in demo content)
+               debounced notebook saves), SeedData (opt-in demo content), SyncEngine (the
+               planner as stamped pieces; merge, deletions, pruning; no I/O), DeviceSync
+               (Sync my devices: folder bookmark, coordinated reads and writes, backups,
+               applying a merge to the store)
   Calendar/    CalendarService (EventKit, read-only; permissions, calendar list, enabled set,
                change observation), ExternalEvent + ExternalEventSplitter (per-day slices),
                ScheduleEntry (block | external), ScheduleMerger (pure merge + "now/next" logic)
@@ -444,16 +519,25 @@ the next sync. Settings → Data → *Reveal in Finder* opens the folder. Prefer
 `UserDefaults`. Back up with **File → Export Backup…** (⇧⌘E): a single human-readable JSON
 file with every page, block, routine, exception, project and folder. **File → Import Backup…** previews the
 file's contents and asks for confirmation before replacing the current data. Time Machine also
-covers the container.
+covers the container. With *Sync my devices* on, the same folder also holds
+`Desk.sync-state.json` (what this device has seen of the others) and `Sync Backups/`.
 
 ## Known limitations
 
-- The iPhone app is new: Day and Month only (no Week, Projects, Inbox, weekly review or voice),
-  no calendar events, and no sync with the Mac beyond reading a shared desk.
+- The iPhone app is new: Day and Month only (no Week, Projects, Inbox, weekly review or voice)
+  and no calendar events. Projects and weeks sync to it but have no screen there yet.
+- *Sync my devices* is new and has only been proven by unit tests and a scripted run through a
+  local folder. It has not yet been run between a real Mac and a real iPhone over iCloud Drive:
+  how quickly iCloud delivers the files, files that are not downloaded yet, the iPhone keeping
+  write access to the folder across launches, and the sync as the app leaves the screen are
+  written for but untested there. Export a backup on the Mac before turning it on.
+- Sync is a merge of whole pieces, not live co-editing: the same block changed on two devices
+  before they saw each other keeps one version, text typed on both keeps both, and the iPhone
+  only syncs while Desk is open. Meeting transcripts, mail and settings do not sync.
 - Recurrence is weekly-on-selected-weekdays only (no monthly/yearly/interval rules); routines
   have no end date in the UI.
 - Blocks live within one day (no overnight blocks); the timeline shows 00:00–24:00 at most.
-- Calendar events are read-only; no printing. Desk's own data syncs only as a read-only copy
+- Calendar events are read-only; no printing. A partner sees your desk only as a read-only copy
   through a shared folder (see Sharing) — two people can't edit the same desk.
 - Mail is Gmail only (Outlook / iCloud would need their own connectors); one row per message,
   no threads; replying and attachments happen in Gmail; nothing is sent from Desk.

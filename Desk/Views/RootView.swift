@@ -54,6 +54,7 @@ struct RootView: View {
 private struct RootDialogs: ViewModifier {
     @Environment(AppState.self) private var appState
     @Environment(AppActions.self) private var actions
+    @Environment(DeviceSync.self) private var sync
 
     func body(content: Content) -> some View {
         @Bindable var appState = appState
@@ -88,7 +89,8 @@ private struct RootDialogs: ViewModifier {
                 Button("Replace", role: .destructive) { actions.importConfirmed(doc) }
                 Button("Cancel", role: .cancel) {}
             } message: { doc in
-                Text("The backup contains \(doc.summary), exported \(doc.exportedAt.formatted(date: .abbreviated, time: .shortened)). Your current notes and blocks will be replaced. This can't be undone — export a backup first if you want to keep them.")
+                Text("The backup contains \(doc.summary), exported \(doc.exportedAt.formatted(date: .abbreviated, time: .shortened)). Your current notes and blocks will be replaced. This can't be undone — export a backup first if you want to keep them."
+                     + (sync.isOn ? " Sync my devices is on: your other devices will be replaced with this backup too." : ""))
             }
             .alert("Load demo data?", isPresented: $appState.confirmDemoData) {
                 Button("Load") { actions.loadDemoData() }
@@ -120,12 +122,16 @@ private struct RootLifecycle: ViewModifier {
     @Environment(PlannerStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(SharingService.self) private var sharing
+    @Environment(DeviceSync.self) private var sync
     @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
         content
             .onChange(of: store.saveState) {
-                if case .saved = store.saveState { sharing.schedulePublish() }
+                if case .saved = store.saveState {
+                    sharing.schedulePublish()
+                    sync.noteLocalChange()
+                }
             }
             .onChange(of: sharing.revision) {
                 // The partner being viewed vanished from the folder: fall back to mine.
@@ -148,9 +154,22 @@ private struct RootLifecycle: ViewModifier {
                 store.carryOverWeek(into: appState.calendar.startOfWeek(containing: appState.today))
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in appState.refreshToday() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.flush(); sharing.publishNow() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in store.flush(); sharing.publishNow() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in appState.refreshToday(); sharing.reload() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                store.flush()
+                sharing.publishNow()
+                // Write this Mac's last changes for the other devices; reading can wait for the next launch.
+                sync.syncBlocking(readPeers: false)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                store.flush()
+                sharing.publishNow()
+                sync.syncSoon(after: .zero)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                appState.refreshToday()
+                sharing.reload()
+                sync.syncSoon()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in applyCalendar() }
     }
 

@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import Observation
+import UIKit
 
 /// The two pages of the floating tab bar.
 enum AppTab: Hashable, CaseIterable {
@@ -39,6 +40,8 @@ struct BlockEdit: Identifiable {
 final class AppModel {
     let store: PlannerStore
     let partners: PartnerLink
+    /// "Sync my devices": this planner and the Mac's, merged through a folder.
+    let sync: DeviceSync
     /// Set when the planner file couldn't be opened and the app fell back to memory.
     let storeProblem: String?
 
@@ -56,11 +59,14 @@ final class AppModel {
     @ObservationIgnored private let clock: @Sendable () -> Date
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var partnerEditors: [String: DayPageEditor] = [:]
+    @ObservationIgnored private var backgroundSync = UIBackgroundTaskIdentifier.invalid
 
-    init(store: PlannerStore, partners: PartnerLink, storeProblem: String? = nil,
+    /// Without a `sync` (the demo, the in-memory fallback) the planner never leaves the phone.
+    init(store: PlannerStore, partners: PartnerLink, sync: DeviceSync? = nil, storeProblem: String? = nil,
          clock: @escaping @Sendable () -> Date = { Date() }) {
         self.store = store
         self.partners = partners
+        self.sync = sync ?? DeviceSync(store: store, stateURL: nil, backupsURL: nil, defaultName: "iPhone", isAvailable: false)
         self.storeProblem = storeProblem
         self.clock = clock
         let start = clock()
@@ -101,10 +107,32 @@ final class AppModel {
         }
     }
 
-    /// The app came to the front: catch up on time and on what partners published.
+    /// The app came to the front: catch up on time, on what partners published and on
+    /// what the owner's other devices changed.
     func becameActive() {
         refreshClock()
         partners.reload()
+        sync.syncSoon(after: .zero)
+    }
+
+    /// The app is leaving the screen: save, and hand this phone's changes to the other
+    /// devices before iOS suspends it (sync only runs while Desk is open).
+    func leftForeground() {
+        store.flush()
+        guard sync.isOn, backgroundSync == .invalid else { return }
+        backgroundSync = UIApplication.shared.beginBackgroundTask(withName: "Desk sync") { [weak self] in
+            Task { @MainActor in self?.endBackgroundSync() }
+        }
+        Task {
+            await sync.syncNow()
+            endBackgroundSync()
+        }
+    }
+
+    private func endBackgroundSync() {
+        guard backgroundSync != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundSync)
+        backgroundSync = .invalid
     }
 
     // MARK: Whose desk
@@ -230,7 +258,24 @@ extension AppModel {
         #endif
         do {
             let store = PlannerStore(container: try DeskSchema.container())
-            return AppModel(store: store, partners: PartnerLink())
+            let storeURL = try DeskSchema.storeURL()
+            var folder: URL?
+            var defaults = UserDefaults.standard
+            #if DEBUG
+            // Scripted Simulator runs sync through a plain folder on the Mac, under their own name.
+            if let path = environment["DESK_SYNC_FOLDER"], !path.isEmpty {
+                folder = URL(fileURLWithPath: path, isDirectory: true)
+                let name = environment["DESK_SYNC_NAME"] ?? "simulator"
+                defaults = UserDefaults(suiteName: "ca.viraltech.desk.scratch-sync-\(name)") ?? .standard
+                defaults.set(name, forKey: DeviceSync.Keys.deviceName)
+            }
+            #endif
+            let sync = DeviceSync(store: store, defaults: defaults,
+                                  stateURL: DeviceSync.stateURL(besideStore: storeURL),
+                                  backupsURL: DeviceSync.backupsURL(besideStore: storeURL),
+                                  folderOverride: folder, defaultName: UIDevice.current.name,
+                                  isAvailable: !DeskSchema.isScratchStore || folder != nil)
+            return AppModel(store: store, partners: PartnerLink(), sync: sync)
         } catch {
             // Never leave the owner without an app: run on memory and say so.
             let container = try! DeskSchema.container(inMemory: true)

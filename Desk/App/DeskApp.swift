@@ -11,6 +11,7 @@ final class AppModel {
     let shortcuts: ShortcutMonitor
     let calendarService: CalendarService
     let sharing: SharingService
+    let sync: DeviceSync
     let feed: ScheduleFeed
     let mail: MailStore
     let voice: VoiceController
@@ -51,6 +52,27 @@ final class AppModel {
         }
         #endif
         self.sharing = SharingService(store: store, defaults: shareDefaults, folderOverride: shareFolder)
+        // "Sync my devices" works on the real planner only: never on a scratch store (which
+        // shares this app's preferences, sync folder included) and never on the in-memory
+        // fallback, whose emptiness would otherwise travel to the other devices.
+        var syncFolder: URL?
+        var syncDefaults = UserDefaults.standard
+        #if DEBUG
+        // Scripted runs name a plain folder and get their own identity, like sharing above.
+        if let path = env["DESK_SYNC_FOLDER"], !path.isEmpty {
+            syncFolder = URL(fileURLWithPath: path, isDirectory: true)
+            let name = env["DESK_SYNC_NAME"] ?? "scratch"
+            syncDefaults = UserDefaults(suiteName: "com.desk.planner.scratch-sync-\(name)") ?? .standard
+            syncDefaults.set(name, forKey: DeviceSync.Keys.deviceName)
+        }
+        #endif
+        let storeURL = try? DeskSchema.storeURL()
+        self.sync = DeviceSync(
+            store: store, defaults: syncDefaults,
+            stateURL: storeURL.map(DeviceSync.stateURL(besideStore:)),
+            backupsURL: storeURL.map(DeviceSync.backupsURL(besideStore:)),
+            folderOverride: syncFolder, defaultName: Host.current().localizedName ?? "Mac",
+            isAvailable: startupError == nil && storeURL != nil && (!DeskSchema.isScratchStore || syncFolder != nil))
         self.feed = ScheduleFeed(store: store, calendarService: calendarService, appState: appState)
         #if DEBUG
         // DESK_FAKE_MAIL=1: two sample accounts from an in-memory Gmail, no network.
@@ -157,6 +179,7 @@ struct DeskApp: App {
                 .environment(model.actions)
                 .environment(model.calendarService)
                 .environment(model.sharing)
+                .environment(model.sync)
                 .environment(model.mail)
                 .environment(model.voice)
                 .frame(minWidth: 760, minHeight: 540)
@@ -179,6 +202,7 @@ struct DeskApp: App {
                 .environment(model.appState)
                 .environment(model.calendarService)
                 .environment(model.sharing)
+                .environment(model.sync)
                 .environment(model.mail)
                 .environment(model.voice)
         }
