@@ -297,6 +297,27 @@ changes, on activation, and every 20 seconds. A Desk never writes another Desk's
 nothing you do can alter your partner's planner. *Stop Sharing* removes your file. Expect a
 few seconds to a minute of delay (iCloud Drive's), longer if a Mac is asleep.
 
+## Desk for iPhone
+
+`DeskiOS.xcodeproj` is a separate iPhone app (iOS 17+, light and dark) beside the Mac one: open it
+in Xcode, pick an iPhone simulator and press ⌘R. It needs no xcodegen; the project lists folders,
+not files, so new files under `DeskiOS/` are picked up on their own.
+
+- **Day** has two halves: *Plan* (top priorities, what's up next, the brain dump's tasks and free
+  writing) and *Schedule* (the day's hours; touch and hold the grid, then drag, to block out time,
+  or use the + button; tap a block to edit it). **Month** shows a dot per block and opens a day.
+- The planner's rules and storage are the Mac app's own files, compiled into the iPhone target as
+  they are: `Desk/Domain`, `Desk/Persistence` and `Desk/Calendar` (without `CalendarService`). A
+  Mac-only API added to one of those folders breaks the iPhone build.
+- The iPhone keeps its own planner on the phone. It can also *read* the desks in a shared folder
+  (the second avatar, or the + beside yours): the same `<name>.desk.json` files the Macs write.
+  It never writes there. Nothing syncs between a Mac and the phone yet.
+- Colours are the design file's variables under the same names in `DeskiOS/Resources/Assets.xcassets`
+  (dark values from the design, light values from the Mac's light theme).
+- To see the design's sample day, turn on `DESK_DEMO` (and `DESK_DEMO_TIME`) in the scheme's Run
+  arguments: a throwaway in-memory planner with a sample partner; the real planner is not opened.
+- `swift scripts/make-icon-ios.swift DeskiOS/Resources/Assets.xcassets/AppIcon.appiconset` redraws the icon.
+
 ## Architecture
 
 ```

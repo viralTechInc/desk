@@ -2,6 +2,8 @@
 DerivedData/
 build/
 *.xcodeproj
+# The iPhone project is written by hand (folders are synced by Xcode) and is kept in git.
+!DeskiOS.xcodeproj
 *.xcuserstate
 xcuserdata/
 .build/

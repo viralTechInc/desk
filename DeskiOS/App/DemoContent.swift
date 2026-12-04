@@ -1,0 +1,93 @@
+#if DEBUG
+import Foundation
+import SwiftData
+
+/// The design file's sample content, for looking at the app next to the Figma frames:
+/// launch a Debug build with `DESK_DEMO=1` (and `DESK_DEMO_TIME=18:35` for the frames' clock).
+/// Everything lives in memory and is gone when the app quits; the real planner is not opened.
+enum DemoContent {
+    @MainActor
+    static func model(time: String?) throws -> AppModel {
+        let calendar = DeskCalendar()
+        let real = Date()
+        let frozen: Date? = time.flatMap(TimeFormat.parse).map {
+            calendar.date(calendar.today(now: real), minutesFromMidnight: $0)
+        }
+        let clock: @Sendable () -> Date = { frozen ?? Date() }
+        let today = calendar.today(now: clock())
+
+        let store = PlannerStore(container: try DeskSchema.container(inMemory: true), calendar: calendar, now: clock)
+        store.insert(mine(today: today, calendar: calendar, now: real))
+        try store.context.save()
+        store.afterBulkChange()
+
+        let davina = PartnerSnapshot(id: "demo-davina", name: "Davina", updatedAt: real,
+                                     document: partner(today: today, calendar: calendar, now: real))
+        let partners = PartnerLink(demo: [davina], myName: "Louis-David")
+        return AppModel(store: store, partners: partners, clock: clock)
+    }
+
+    private static func h(_ hour: Int, _ minute: Int = 0) -> Int { hour * 60 + minute }
+
+    private static func block(_ date: LocalDate, _ title: String, _ start: Int, _ end: Int, _ category: BlockCategory,
+                              now: Date) -> BlockRecord {
+        BlockRecord(id: UUID(), date: date, title: title, startMinutes: start, endMinutes: end, category: category,
+                    note: "", createdAt: now, updatedAt: now)
+    }
+
+    /// Categories here are picked for their colour so the screens match the frames
+    /// (the frames' coral deep-work block is "fitness" red, its sage gym block "personal" green).
+    private static func mine(today: LocalDate, calendar: DeskCalendar, now: Date) -> BackupDocument {
+        var blocks = [
+            block(today, "Archetype — paywall copy", h(13, 30), h(15), .work, now: now),
+            block(today, "Gym — push day", h(15, 30), h(16, 30), .personal, now: now),
+            block(today, "Inbox zero", h(17), h(17, 45), .admin, now: now),
+            block(today, "Deep work — Desk iOS", h(19), h(21), .fitness, now: now),
+            block(today, "Read & wind down", h(21, 30), h(22), .personal, now: now),
+        ]
+        // A scattering of blocks across the month so the month grid has its dots.
+        let tones: [BlockCategory] = [.fitness, .personal, .admin, .work]
+        let first = calendar.startOfMonth(containing: today)
+        let last = calendar.adding(days: -1, to: calendar.adding(months: 1, to: first))
+        for day in calendar.days(in: first...last) where day != today {
+            let count = [3, 3, 2, 1, 4, 3, 1, 0, 4, 3, 2, 1, 4, 2, 1][(day.day * 7 + day.month) % 15]
+            for i in 0..<count {
+                blocks.append(block(day, ["Deep work", "Gym", "Admin", "Calls"][i], h(9 + i * 3), h(10 + i * 3),
+                                    tones[(day.day + i) % tones.count], now: now))
+            }
+        }
+        let page = PageRecord(
+            date: today,
+            priorities: ["Finish Desk iPhone mockups", "Send the Jumi proposal"],
+            brainDump: "Idea — lock-screen widget that shows the current block and a countdown to the next one.",
+            tasks: [
+                TaskItem(text: "Email accountant about Q4 filings"),
+                TaskItem(text: "Order PLA filament", isDone: true, doneAt: now, doneOn: today.key),
+                TaskItem(text: "Book barber for Saturday"),
+            ],
+            createdAt: now, updatedAt: now)
+        return BackupDocument(exportedAt: now, timeZone: calendar.timeZone.identifier, pages: [page], weeks: [],
+                              blocks: blocks, rules: [], overrides: [])
+    }
+
+    private static func partner(today: LocalDate, calendar: DeskCalendar, now: Date) -> BackupDocument {
+        let page = PageRecord(
+            date: today,
+            priorities: ["Finalize holiday gift list", "Call mom back", "Prep Monday presentation"],
+            brainDump: "Weekend idea — brunch at the market, then the bookstore.",
+            tasks: [
+                TaskItem(text: "Return the jacket"),
+                TaskItem(text: "Groceries for Sunday", isDone: true, doneAt: now, doneOn: today.key),
+                TaskItem(text: "Renew gym membership"),
+            ],
+            createdAt: now, updatedAt: now)
+        let blocks = [
+            block(today, "Team sync", h(10), h(11), .work, now: now),
+            block(today, "Pilates", h(19, 30), h(20, 30), .personal, now: now),
+            block(today, "Dinner together", h(21), h(22), .relationships, now: now),
+        ]
+        return BackupDocument(exportedAt: now, timeZone: calendar.timeZone.identifier, pages: [page], weeks: [],
+                              blocks: blocks, rules: [], overrides: [])
+    }
+}
+#endif
