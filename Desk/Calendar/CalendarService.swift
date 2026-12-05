@@ -1,10 +1,15 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import EventKit
 import Observation
 import SwiftUI
 
-/// Read-only bridge to the macOS calendar database (iCloud, Google, Exchange… whatever is
-/// set up in System Settings → Internet Accounts). The OS syncs; Desk only observes.
+/// Read-only bridge to the system calendar database (iCloud, Google, Exchange… whatever is
+/// set up in System Settings → Internet Accounts on the Mac, or Settings → Apps → Calendar
+/// on the iPhone). The OS syncs; Desk only observes. Shared by both apps.
 @MainActor
 @Observable
 final class CalendarService {
@@ -44,7 +49,7 @@ final class CalendarService {
         observers.append(center.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.databaseChanged() }
         })
-        observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.append(center.addObserver(forName: Self.didBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.databaseChanged() }
         })
         observers.append(center.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
@@ -68,6 +73,9 @@ final class CalendarService {
         refreshCalendars()
     }
 
+    #if canImport(AppKit)
+    private static let didBecomeActive = NSApplication.didBecomeActiveNotification
+
     func openSystemPrivacySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
             NSWorkspace.shared.open(url)
@@ -79,6 +87,32 @@ final class CalendarService {
             NSWorkspace.shared.open(url)
         }
     }
+    #else
+    private static let didBecomeActive = UIApplication.didBecomeActiveNotification
+
+    /// Desk's own page in the Settings app, where the Calendars switch lives.
+    func openSystemPrivacySettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+    #endif
+
+    private static func color(of calendar: EKCalendar) -> Color {
+        #if canImport(AppKit)
+        Color(nsColor: calendar.color ?? .systemGray)
+        #else
+        calendar.cgColor.map { Color(cgColor: $0) } ?? Color(uiColor: .systemGray)
+        #endif
+    }
+
+    private static let localSourceName: String = {
+        #if canImport(AppKit)
+        "On My Mac"
+        #else
+        "On My iPhone"
+        #endif
+    }()
 
     private static func map(_ status: EKAuthorizationStatus) -> Access {
         switch status {
@@ -101,7 +135,7 @@ final class CalendarService {
             return CalendarInfo(
                 id: cal.calendarIdentifier, title: cal.title,
                 sourceID: source?.sourceIdentifier ?? "", sourceTitle: source?.title ?? "Other",
-                sourceKind: Self.kind(of: source), color: Color(nsColor: cal.color ?? .systemGray),
+                sourceKind: Self.kind(of: source), color: Self.color(of: cal),
                 allowsModifications: cal.allowsContentModifications)
         }
         .sorted { ($0.sourceTitle, $0.title) < ($1.sourceTitle, $1.title) }
@@ -111,7 +145,7 @@ final class CalendarService {
     private static func kind(of source: EKSource?) -> String {
         guard let source else { return "Other" }
         switch source.sourceType {
-        case .local: return "On My Mac"
+        case .local: return localSourceName
         case .calDAV: return source.title.localizedCaseInsensitiveContains("google") ? "Google" : "CalDAV"
         case .exchange: return "Exchange"
         case .mobileMe: return "iCloud"
@@ -172,7 +206,7 @@ final class CalendarService {
                 eventIdentifier: ev.eventIdentifier ?? ev.calendarItemIdentifier,
                 title: ev.title ?? "", start: startDate, end: endDate, isAllDay: ev.isAllDay,
                 calendarID: ev.calendar.calendarIdentifier, calendarTitle: ev.calendar.title,
-                sourceTitle: ev.calendar.source?.title ?? "", color: Color(nsColor: ev.calendar.color ?? .systemGray),
+                sourceTitle: ev.calendar.source?.title ?? "", color: Self.color(of: ev.calendar),
                 location: ev.location, isBusy: ev.availability != .free,
                 url: ev.url, notes: ev.notes)
             for slice in ExternalEventSplitter.slices(of: source, in: range, calendar: deskCalendar) where !seen.contains(slice.id) {
@@ -183,6 +217,7 @@ final class CalendarService {
         return result
     }
 
+    #if canImport(AppKit)
     /// Opens the event in the Calendar app (falls back to launching Calendar).
     func openInCalendar(_ event: ExternalEvent) {
         if let url = URL(string: "ical://ekevent/\(event.eventIdentifier)"), NSWorkspace.shared.open(url) { return }
@@ -195,6 +230,20 @@ final class CalendarService {
     func join(_ link: ConferenceLink) {
         NSWorkspace.shared.open(link.url)
     }
+    #else
+    /// Opens the Calendar app on the event's day, at the time it starts.
+    func openInCalendar(_ event: ExternalEvent, calendar deskCalendar: DeskCalendar) {
+        let start = deskCalendar.date(event.date, minutesFromMidnight: min(event.startMinutes, TimeRules.dayMinutes - 1))
+        if let url = URL(string: "calshow:\(Int(start.timeIntervalSinceReferenceDate))") {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    /// Opens the event's video call in its app, or in Safari.
+    func join(_ link: ConferenceLink) {
+        UIApplication.shared.open(link.url)
+    }
+    #endif
 
     private func databaseChanged() {
         let status = Self.map(EKEventStore.authorizationStatus(for: .event))

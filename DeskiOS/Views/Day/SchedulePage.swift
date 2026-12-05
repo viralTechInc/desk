@@ -19,18 +19,23 @@ struct SchedulePage: View {
     private static let focusID = "schedule-focus"
 
     var body: some View {
-        let occurrences = model.occurrences(on: date)
-        let geometry = TimelineGeometry(startHour: 6, endHour: 22, hourHeight: 64).expanded(toInclude: occurrences)
+        let entries = model.entries(on: date)
+        let geometry = TimelineGeometry(startHour: 6, endHour: 22, hourHeight: 64).expanded(toInclude: entries)
         let today = model.today
         let nowMinutes = date == today ? model.nowMinutes : nil
         // How much of the day is behind us: all of an earlier day, none of a later one.
         let elapsed = date < today ? geometry.endMinutes : (nowMinutes.map { min(max($0, geometry.startMinutes), geometry.endMinutes) } ?? geometry.startMinutes)
-        let focusY = focusOffset(geometry: geometry, occurrences: occurrences, now: nowMinutes)
+        let focusY = focusOffset(geometry: geometry, entries: entries, now: nowMinutes)
 
+        if !model.isReadOnly {
+            CalendarBar(date: date)
+                .padding(.horizontal, DeskTheme.margin)
+                .padding(.bottom, 12)
+        }
         ScrollViewReader { proxy in
             ScrollView {
                 GeometryReader { space in
-                    timeline(width: space.size.width, geometry: geometry, occurrences: occurrences,
+                    timeline(width: space.size.width, geometry: geometry, entries: entries,
                              nowMinutes: nowMinutes, elapsed: elapsed)
                 }
                 .frame(height: geometry.totalHeight + Self.topInset * 2)
@@ -54,10 +59,10 @@ struct SchedulePage: View {
     // MARK: Opening position
 
     /// Today opens with the now line about two thirds down; other days at their first block
-    /// (or 8:00 when there is none).
-    private func focusOffset(geometry: TimelineGeometry, occurrences: [EventOccurrence], now: Int?) -> CGFloat {
+    /// or event (or 8:00 when there is none).
+    private func focusOffset(geometry: TimelineGeometry, entries: [ScheduleEntry], now: Int?) -> CGFloat {
         if let now { return Self.topInset + geometry.y(forMinutes: now) }
-        let first = occurrences.map(\.startMinutes).min() ?? 8 * 60
+        let first = entries.map(\.startMinutes).min() ?? 8 * 60
         return Self.topInset + geometry.y(forMinutes: max(first - 30, geometry.startMinutes))
     }
 
@@ -70,7 +75,7 @@ struct SchedulePage: View {
 
     // MARK: Timeline
 
-    private func timeline(width: CGFloat, geometry: TimelineGeometry, occurrences: [EventOccurrence],
+    private func timeline(width: CGFloat, geometry: TimelineGeometry, entries: [ScheduleEntry],
                           nowMinutes: Int?, elapsed: Int) -> some View {
         let gridWidth = max(width - Self.gutter, 0)
         let inner = max(gridWidth - 8, 0)
@@ -109,27 +114,37 @@ struct SchedulePage: View {
                 .accessibilityHidden(true)
             }
 
-            ForEach(OverlapLayout.layout(occurrences)) { item in
-                let occurrence = item.item
+            ForEach(OverlapLayout.layout(entries)) { item in
+                let entry = item.item
                 let frame = OverlapLayout.horizontalFrame(of: item, inner: inner)
-                let height = max(geometry.height(forDuration: occurrence.durationMinutes) - 4, 14)
-                let isPast = isPastDay || (nowMinutes.map { occurrence.endMinutes <= $0 } ?? false)
-                let room = labelRoom(for: item, among: occurrences, geometry: geometry)
+                let height = max(geometry.height(forDuration: entry.endMinutes - entry.startMinutes) - 4, 14)
+                let isPast = isPastDay || (nowMinutes.map { entry.endMinutes <= $0 } ?? false)
+                let room = labelRoom(for: item, among: entries, geometry: geometry)
+                let isCompact = min(height, room ?? height) < 40
                 Button {
-                    model.edit(occurrence)
+                    switch entry {
+                    case .block(let occurrence): model.edit(occurrence)
+                    case .external(let event): model.shownEvent = event
+                    }
                 } label: {
-                    TimeBlockCard(title: occurrence.displayTitle,
-                                  detail: DeskFormat.range(occurrence.startMinutes, occurrence.endMinutes),
-                                  tone: occurrence.category.tone, isCompact: min(height, room ?? height) < 40,
-                                  labelRoom: room)
+                    switch entry {
+                    case .block(let occurrence):
+                        TimeBlockCard(title: occurrence.displayTitle,
+                                      detail: DeskFormat.range(occurrence.startMinutes, occurrence.endMinutes),
+                                      tone: occurrence.category.tone, isCompact: isCompact, labelRoom: room)
+                    case .external(let event):
+                        TimeBlockCard(title: event.displayTitle, detail: DeskFormat.eventDetail(event, isCompact: isCompact),
+                                      tone: event.color, isCompact: isCompact, labelRoom: room,
+                                      symbol: event.conference == nil ? "calendar" : "video.fill", isOutlined: true)
+                    }
                 }
                 .buttonStyle(PressableStyle())
-                .disabled(model.isReadOnly)
+                .disabled(model.isReadOnly && !entry.isExternal)
                 .frame(width: frame.width, height: height)
                 .opacity(isPast ? 0.55 : 1)
-                .offset(x: Self.gutter + 4 + frame.x, y: Self.topInset + geometry.y(forMinutes: occurrence.startMinutes) + 2)
+                .offset(x: Self.gutter + 4 + frame.x, y: Self.topInset + geometry.y(forMinutes: entry.startMinutes) + 2)
                 .zIndex(Double(item.depth) + 1)
-                .accessibilityLabel("\(occurrence.displayTitle), \(TimeFormat.range(occurrence.startMinutes, occurrence.endMinutes))")
+                .accessibilityLabel("\(entry.isExternal ? "Calendar event, " : "")\(entry.title), \(TimeFormat.range(entry.startMinutes, entry.endMinutes))")
             }
 
             if let ghost {
@@ -155,10 +170,10 @@ struct SchedulePage: View {
 
     /// For a block that has shorter blocks sitting on top of it (a call inside "Work"): the
     /// height left for its own title above the first of them. Nil for every other block.
-    private func labelRoom(for item: LaidOutItem<EventOccurrence>, among occurrences: [EventOccurrence],
+    private func labelRoom(for item: LaidOutItem<ScheduleEntry>, among entries: [ScheduleEntry],
                            geometry: TimelineGeometry) -> CGFloat? {
         guard item.isContainer else { return nil }
-        let firstInside = occurrences.filter { OverlapLayout.contains(item.item, $0) }.map(\.startMinutes).min()
+        let firstInside = entries.filter { OverlapLayout.contains(item.item, $0) }.map(\.startMinutes).min()
         guard let firstInside else { return nil }
         return max(geometry.height(forDuration: firstInside - item.item.startMinutes) - 2, 0)
     }

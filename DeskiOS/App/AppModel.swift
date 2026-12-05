@@ -42,6 +42,8 @@ final class AppModel {
     let partners: PartnerLink
     /// "Sync my devices": this planner and the Mac's, merged through a folder.
     let sync: DeviceSync
+    /// The calendars set up on this iPhone (iCloud, Google, Exchange…), read-only.
+    let calendars: CalendarService
     /// Set when the planner file couldn't be opened and the app fell back to memory.
     let storeProblem: String?
 
@@ -54,18 +56,28 @@ final class AppModel {
     var month: LocalDate
     var blockEdit: BlockEdit?
     var showsSharing = false
+    var showsCalendars = false
+    /// The calendar event whose details are open.
+    var shownEvent: ExternalEvent?
 
     private(set) var now: Date
     @ObservationIgnored private let clock: @Sendable () -> Date
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var partnerEditors: [String: DayPageEditor] = [:]
     @ObservationIgnored private var backgroundSync = UIBackgroundTaskIdentifier.invalid
+    /// The demo's stand-in for the calendar database; nil in the real app.
+    @ObservationIgnored private let sampleEvents: (@MainActor (ClosedRange<LocalDate>) -> [ExternalEvent])?
+    /// Events already read from the calendar database, until it next changes.
+    @ObservationIgnored private var eventCache: (revision: Int, ranges: [ClosedRange<LocalDate>: [ExternalEvent]]) = (-1, [:])
 
     /// Without a `sync` (the demo, the in-memory fallback) the planner never leaves the phone.
     init(store: PlannerStore, partners: PartnerLink, sync: DeviceSync? = nil, storeProblem: String? = nil,
+         sampleEvents: (@MainActor (ClosedRange<LocalDate>) -> [ExternalEvent])? = nil,
          clock: @escaping @Sendable () -> Date = { Date() }) {
         self.store = store
         self.partners = partners
+        self.calendars = CalendarService()
+        self.sampleEvents = sampleEvents
         self.sync = sync ?? DeviceSync(store: store, stateURL: nil, backupsURL: nil, defaultName: "iPhone", isAvailable: false)
         self.storeProblem = storeProblem
         self.clock = clock
@@ -190,9 +202,51 @@ final class AppModel {
         return editor
     }
 
-    /// What is coming up on a day, seen from `now`: the block under way, then what follows.
+    // MARK: Calendar events
+
+    /// Whether Desk may read this iPhone's calendars.
+    var calendarAccess: CalendarService.Access {
+        sampleEvents != nil ? .authorized : calendars.access
+    }
+
+    /// Events from this iPhone's calendars in a range, as per-day slices. A partner's desk
+    /// shows none: the phone doesn't read the events their Mac relays yet.
+    func events(in range: ClosedRange<LocalDate>) -> [ExternalEvent] {
+        guard viewedPartner == nil else { return [] }
+        if let sampleEvents { return sampleEvents(range) }
+        // Reading `revision` also makes views ask again when a calendar or the selection changes.
+        let revision = calendars.revision
+        if eventCache.revision != revision { eventCache = (revision, [:]) }
+        if let cached = eventCache.ranges[range] { return cached }
+        let found = calendars.events(in: range, calendar: calendar)
+        if eventCache.ranges.count > 16 { eventCache.ranges.removeAll() }
+        eventCache.ranges[range] = found
+        return found
+    }
+
+    func events(on date: LocalDate) -> [ExternalEvent] {
+        events(in: date...date)
+    }
+
+    /// A day's blocks and timed calendar events, in order. All-day events are not here;
+    /// they sit in the line above the hours.
+    func entries(on date: LocalDate) -> [ScheduleEntry] {
+        ScheduleMerger.timedEntries(blocks: occurrences(on: date), external: events(on: date))
+    }
+
+    /// The calendar line's one action: ask for access, choose calendars, or (when access was
+    /// refused) go to where it can be turned back on.
+    func connectCalendars() {
+        switch calendarAccess {
+        case .notDetermined: Task { await calendars.requestAccess() }
+        case .authorized: showsCalendars = true
+        case .denied, .restricted, .writeOnly: calendars.openSystemPrivacySettings()
+        }
+    }
+
+    /// What is coming up on a day, seen from `now`: the block or event under way, then what follows.
     func upNext(on date: LocalDate) -> ScheduleMerger.Status {
-        let entries = occurrences(on: date).map(ScheduleEntry.block)
+        let entries = entries(on: date)
         // Earlier days have nothing ahead; later days have everything ahead.
         let cursor = date == today ? nowMinutes : (date < today ? TimeRules.dayMinutes : -1)
         return ScheduleMerger.status(entries: entries, nowMinutes: cursor, limit: 2)

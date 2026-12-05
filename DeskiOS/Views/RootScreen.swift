@@ -60,6 +60,12 @@ struct RootScreen: View {
         .sheet(isPresented: $model.showsSharing) {
             PartnerSheet()
         }
+        .sheet(isPresented: $model.showsCalendars) {
+            CalendarsSheet()
+        }
+        .sheet(item: $model.shownEvent) { event in
+            EventSheet(event: event)
+        }
         .tint(DeskTheme.accentBlue)
     }
 }

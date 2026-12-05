@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import SwiftUI
 
 /// The design file's sample content, for looking at the app next to the Figma frames:
 /// launch a Debug build with `DESK_DEMO=1` (and `DESK_DEMO_TIME=18:35` for the frames' clock).
@@ -24,7 +25,30 @@ enum DemoContent {
         let davina = PartnerSnapshot(id: "demo-davina", name: "Davina", updatedAt: real,
                                      document: partner(today: today, calendar: calendar, now: real))
         let partners = PartnerLink(demo: [davina], myName: "Louis-David")
-        return AppModel(store: store, partners: partners, clock: clock)
+        let events = calendarEvents(today: today)
+        return AppModel(store: store, partners: partners,
+                        sampleEvents: { range in events.filter { range.contains($0.date) } }, clock: clock)
+    }
+
+    /// A few events as the iPhone's calendars would give them, so the demo shows how they look.
+    private static func calendarEvents(today: LocalDate) -> [ExternalEvent] {
+        func event(_ title: String, _ start: Int, _ end: Int, calendar: String, color: Color,
+                   allDay: Bool = false, call: String? = nil) -> ExternalEvent {
+            ExternalEvent(id: "demo:\(title)", eventIdentifier: "demo:\(title)", date: today, title: title,
+                          startMinutes: start, endMinutes: end, isAllDay: allDay,
+                          continuesFromPreviousDay: false, continuesIntoNextDay: false,
+                          calendarID: calendar, calendarTitle: calendar, sourceTitle: "iCloud", color: color,
+                          location: nil, isBusy: true,
+                          conference: call.flatMap { URL(string: $0) }.flatMap(ConferenceLinkDetector.classify))
+        }
+        let work = Color(red: 0.36, green: 0.42, blue: 0.75)
+        let home = Color(red: 0.80, green: 0.47, blue: 0.20)
+        return [
+            event("Davina’s birthday", 0, TimeRules.dayMinutes, calendar: "Home", color: home, allDay: true),
+            event("Standup", h(9, 30), h(10), calendar: "Work", color: work, call: "https://meet.google.com/abc-defg-hij"),
+            event("Call with Priya", h(14), h(14, 30), calendar: "Work", color: work, call: "https://zoom.us/j/1234567890"),
+            event("Dinner at Mom’s", h(18), h(18, 45), calendar: "Home", color: home),
+        ]
     }
 
     private static func h(_ hour: Int, _ minute: Int = 0) -> Int { hour * 60 + minute }

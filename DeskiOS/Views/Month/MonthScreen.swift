@@ -10,6 +10,7 @@ struct MonthScreen: View {
         let weeks = calendar.monthGrid(containing: model.month)
         let range = (weeks.first?.first ?? model.month)...(weeks.last?.last ?? model.month)
         let blocksByDay = Dictionary(grouping: model.occurrences(in: range), by: \.date)
+        let eventsByDay = Dictionary(grouping: model.events(in: range), by: \.date)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -44,7 +45,7 @@ struct MonthScreen: View {
                         Rule()
                         HStack(spacing: 0) {
                             ForEach(week, id: \.self) { day in
-                                DayCell(day: day, blocks: blocksByDay[day] ?? [])
+                                DayCell(day: day, blocks: blocksByDay[day] ?? [], events: eventsByDay[day] ?? [])
                             }
                         }
                     }
@@ -60,11 +61,13 @@ struct MonthScreen: View {
     }
 }
 
-/// One day of the grid: its number (today in a coral disc) over up to four block dots.
+/// One day of the grid: its number (today in a coral disc) over up to four dots: a filled
+/// one per block, then a ring per calendar event.
 private struct DayCell: View {
     @Environment(AppModel.self) private var model
     let day: LocalDate
     let blocks: [EventOccurrence]
+    let events: [ExternalEvent]
 
     var body: some View {
         let today = model.today
@@ -90,6 +93,9 @@ private struct DayCell: View {
                         ForEach(blocks.prefix(4)) { block in
                             Circle().fill(block.category.tone).frame(width: 5, height: 5)
                         }
+                        ForEach(events.prefix(max(4 - blocks.count, 0))) { event in
+                            Circle().strokeBorder(event.color, lineWidth: 1.2).frame(width: 5, height: 5)
+                        }
                     }
                 }
                 .frame(width: 30, height: 6)
@@ -100,7 +106,7 @@ private struct DayCell: View {
         }
         .buttonStyle(PressableStyle())
         .disabled(!inMonth)
-        .accessibilityLabel("\(model.calendar.previewTitle(day)), \(DeskFormat.count(blocks.count, "block", "blocks"))")
+        .accessibilityLabel("\(model.calendar.previewTitle(day)), \(DeskFormat.count(blocks.count, "block", "blocks"))\(events.isEmpty ? "" : ", " + DeskFormat.count(events.count, "calendar event", "calendar events"))")
         .accessibilityAddTraits(isToday ? .isSelected : [])
     }
 }
@@ -160,8 +166,11 @@ private struct DayPreviewCard: View {
     /// "4 blocks · next: Deep work" + "7:00 PM" (today), "3 blocks · first: Gym" + "7:00 AM" (later days).
     private var scheduleLine: (lead: String, time: String?) {
         let blocks = model.occurrences(on: date)
-        guard !blocks.isEmpty else { return ("No blocks", nil) }
-        let count = DeskFormat.count(blocks.count, "block", "blocks")
+        let events = model.events(on: date)
+        guard !blocks.isEmpty || !events.isEmpty else { return ("No blocks", nil) }
+        let count = [blocks.isEmpty ? nil : DeskFormat.count(blocks.count, "block", "blocks"),
+                     events.isEmpty ? nil : DeskFormat.count(events.count, "event", "events")]
+            .compactMap { $0 }.joined(separator: " · ")
         let status = model.upNext(on: date)
         if date == model.today {
             if let current = status.current {

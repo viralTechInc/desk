@@ -74,8 +74,10 @@ struct DayScreen: View {
         } else {
             let priorities = model.page(for: date).priorities.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
             let blocks = model.occurrences(on: date).count
+            let events = model.events(on: date).count
             parts.append(DeskFormat.count(priorities, "priority", "priorities"))
             parts.append(DeskFormat.count(blocks, "block", "blocks"))
+            if events > 0 { parts.append(DeskFormat.count(events, "event", "events")) }
         }
         return parts.joined(separator: " · ")
     }

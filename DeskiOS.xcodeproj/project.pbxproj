@@ -12,13 +12,6 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		D05C00000000000000000B01 /* Exceptions for "Calendar" folder in "DeskiOS" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				CalendarService.swift,
-			);
-			target = D05C00000000000000000E01 /* DeskiOS */;
-		};
 		D05C00000000000000000B02 /* Exceptions for "DeskiOS" folder in "DeskiOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -49,9 +42,6 @@
 		};
 		D05C00000000000000000C04 /* Calendar */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				D05C00000000000000000B01 /* Exceptions for "Calendar" folder in "DeskiOS" target */,
-			);
 			path = Calendar;
 			sourceTree = "<group>";
 		};
@@ -253,6 +243,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Desk;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Desk shows your calendar events beside your time blocks. It only reads them and never changes them.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -283,6 +274,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Desk;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Desk shows your calendar events beside your time blocks. It only reads them and never changes them.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (

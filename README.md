@@ -26,6 +26,7 @@ organize life; a daily notebook to organize the mind.
 - **Day** — *Plan* (top priorities, what's up next, tasks and free writing) and *Schedule* (the
   day's hours; touch and hold, then drag, to block out time).
 - **Month** — a dot per block; tap a day to open it.
+- **Your calendars** — the events from the calendars on your iPhone, outlined beside your blocks.
 - **Partner view** — read the desk someone shares with you from their Mac.
 
 **On both** — *Sync my devices* keeps one planner on your Mac and your iPhone through a folder
@@ -422,9 +423,16 @@ see [Get it running](#get-it-running).
 - **Day** has two halves: *Plan* (top priorities, what's up next, the brain dump's tasks and free
   writing) and *Schedule* (the day's hours; touch and hold the grid, then drag, to block out time,
   or use the + button; tap a block to edit it). **Month** shows a dot per block and opens a day.
+- **Calendars**: on *Schedule*, tap **Show my calendar here** and allow full access (Desk only
+  reads). Events from the calendars set up on the iPhone then appear outlined in the day's hours
+  and in *Up next*, all-day events sit on a line above the hours, and Month shows a ring per
+  event. Tap an event for its details, *Join* (when it has a call link) and *Open in Calendar*.
+  **Calendars ›** on that line (or touch and hold the avatars → *Calendars…*) chooses which
+  calendars show. To add a Google, Outlook or other account, use the iPhone's Settings app →
+  Apps → Calendar → Calendar Accounts. The choice of calendars is kept per device.
 - The planner's rules and storage are the Mac app's own files, compiled into the iPhone target as
-  they are: `Desk/Domain`, `Desk/Persistence` and `Desk/Calendar` (without `CalendarService`). A
-  Mac-only API added to one of those folders breaks the iPhone build.
+  they are: `Desk/Domain`, `Desk/Persistence` and `Desk/Calendar` (`CalendarService` picks AppKit or
+  UIKit where the two differ). A Mac-only API added to one of those folders breaks the iPhone build.
 - The iPhone keeps its own planner on the phone. With *Sync my devices* on (the + beside your
   avatar, or touch and hold the avatars once a partner is connected) it is the same planner as the Mac's, merged through a folder in your iCloud Drive
   while Desk is open; see [The same planner on your Mac and iPhone](#the-same-planner-on-your-mac-and-iphone).
@@ -525,8 +533,9 @@ covers the container. With *Sync my devices* on, the same folder also holds
 
 ## Known limitations
 
-- The iPhone app is new: Day and Month only (no Week, Projects, Inbox, weekly review or voice)
-  and no calendar events. Projects and weeks sync to it but have no screen there yet.
+- The iPhone app is new: Day and Month only (no Week, Projects, Inbox, weekly review or voice).
+  Projects and weeks sync to it but have no screen there yet. It shows calendar events but does
+  not yet share them with a partner the way the Mac does.
 - *Sync my devices* is new and has only been proven by unit tests and a scripted run through a
   local folder. It has not yet been run between a real Mac and a real iPhone over iCloud Drive:
   how quickly iCloud delivers the files, files that are not downloaded yet, the iPhone keeping

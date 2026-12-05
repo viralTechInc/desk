@@ -27,6 +27,12 @@ enum DeskFormat {
         minutes < 60 ? "in \(max(minutes, 1)) min" : "in \(ScheduleMerger.short(minutes))"
     }
 
+    /// Under a calendar event's title: "4:30 – 5:00 PM · Work", or the time alone when short.
+    static func eventDetail(_ event: ExternalEvent, isCompact: Bool = false) -> String {
+        let time = range(event.startMinutes, event.endMinutes)
+        return isCompact || event.calendarTitle.isEmpty ? time : "\(time) · \(event.calendarTitle)"
+    }
+
     static func count(_ n: Int, _ singular: String, _ plural: String) -> String {
         "\(n) \(n == 1 ? singular : plural)"
     }

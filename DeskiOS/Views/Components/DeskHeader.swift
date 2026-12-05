@@ -92,6 +92,7 @@ struct PersonSwitcher: View {
         .overlay(Capsule().strokeBorder(DeskTheme.borderSubtle, lineWidth: 1))
         .contextMenu {
             Button("Sharing…", systemImage: "person.2") { model.showsSharing = true }
+            Button("Calendars…", systemImage: "calendar") { model.connectCalendars() }
         }
     }
 
@@ -220,6 +221,10 @@ struct TimeBlockCard: View {
     /// A block with shorter blocks drawn on top of it keeps its words in the strip above the
     /// first of them; nil when the whole block is free for them.
     var labelRoom: CGFloat? = nil
+    /// Calendar events: a small symbol before the title and a dashed outline instead of a
+    /// solid fill, because Desk can't change them.
+    var symbol: String? = nil
+    var isOutlined = false
 
     var body: some View {
         Group {
@@ -247,17 +252,32 @@ struct TimeBlockCard: View {
         .frame(height: labelRoom, alignment: isCompact ? .center : .top)
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCompact && labelRoom == nil ? .leading : .topLeading)
-        .background(tone.opacity(0.18))
+        .background(isOutlined ? DeskTheme.bgApp : .clear)
+        .background(tone.opacity(isOutlined ? 0.10 : 0.18))
         .overlay(alignment: .leading) {
             Rectangle().fill(tone).frame(width: 3)
+        }
+        .overlay {
+            if isOutlined {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(tone.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private var titleText: some View {
-        Text(title)
-            .font(DeskFont.blockTitle)
-            .foregroundStyle(DeskTheme.textPrimary)
+        HStack(spacing: 5) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(DeskTheme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(DeskFont.blockTitle)
+                .foregroundStyle(DeskTheme.textPrimary)
+        }
     }
 
     private var detailText: some View {

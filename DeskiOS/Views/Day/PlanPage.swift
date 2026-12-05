@@ -239,19 +239,30 @@ private struct UpNextCard: View {
             SectionHeader(title: status.current != nil ? "Now" : "Up next",
                           trailing: trailing(status, isToday: isToday), trailingColor: model.ownerAccent)
 
-            if let shown, case .block(let occurrence) = shown {
+            if let shown {
                 Button {
-                    model.edit(occurrence)
+                    switch shown {
+                    case .block(let occurrence): model.edit(occurrence)
+                    case .external(let event): model.shownEvent = event
+                    }
                 } label: {
-                    TimeBlockCard(title: occurrence.displayTitle,
-                                  detail: "\(DeskFormat.range(occurrence.startMinutes, occurrence.endMinutes)) · \(DeskFormat.duration(occurrence.durationMinutes))",
-                                  tone: occurrence.category.tone)
-                        .frame(height: 58)
+                    Group {
+                        switch shown {
+                        case .block(let occurrence):
+                            TimeBlockCard(title: occurrence.displayTitle,
+                                          detail: "\(DeskFormat.range(occurrence.startMinutes, occurrence.endMinutes)) · \(DeskFormat.duration(occurrence.durationMinutes))",
+                                          tone: occurrence.category.tone)
+                        case .external(let event):
+                            TimeBlockCard(title: event.displayTitle, detail: DeskFormat.eventDetail(event), tone: event.color,
+                                          symbol: event.conference == nil ? "calendar" : "video.fill", isOutlined: true)
+                        }
+                    }
+                    .frame(height: 58)
                 }
                 .buttonStyle(PressableStyle())
-                .disabled(model.isReadOnly)
+                .disabled(model.isReadOnly && !shown.isExternal)
             } else {
-                Text(isToday && !model.occurrences(on: date).isEmpty ? "Nothing else on the schedule today." : "Nothing on the schedule yet.")
+                Text(isToday && !model.entries(on: date).isEmpty ? "Nothing else on the schedule today." : "Nothing on the schedule yet.")
                     .font(DeskFont.subtitle)
                     .foregroundStyle(DeskTheme.textTertiary)
                     .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
