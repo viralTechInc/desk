@@ -6,7 +6,12 @@ import Security
 enum Keychain {
     static let service = "ca.viraltech.desk"
 
+    /// `DESK_NO_KEYCHAIN=1`: a throwaway copy started for screenshots or scripts leaves the
+    /// login keychain alone (a differently signed copy would make macOS ask for your password).
+    private static let isOff = ProcessInfo.processInfo.environment["DESK_NO_KEYCHAIN"] == "1"
+
     static func read(_ account: String) -> String? {
+        guard !isOff else { return nil }
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
@@ -23,6 +28,7 @@ enum Keychain {
     /// Stores `value`, replacing any existing item; an empty value deletes it.
     @discardableResult
     static func write(_ value: String, account: String) -> Bool {
+        guard !isOff else { return false }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return delete(account) }
         let data = Data(trimmed.utf8)
@@ -43,6 +49,7 @@ enum Keychain {
 
     @discardableResult
     static func delete(_ account: String) -> Bool {
+        guard !isOff else { return false }
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,

@@ -3,6 +3,10 @@
 A calm, private, notebook-first personal planner for Mac and iPhone. A weekly calendar to
 organize life; a daily notebook to organize the mind.
 
+![Desk on the Mac: the day's notebook page beside its schedule](docs/screenshots/mac-day.png)
+
+![Desk on the Mac: the week, with intentions and time blocks](docs/screenshots/mac-week.png)
+
 ![Desk for iPhone: the Plan and Schedule halves of a day, the month, and dark mode](docs/screenshots/iphone.png)
 
 **On the Mac**
@@ -309,7 +313,8 @@ Behaviour:
   threading); replying and attachments happen in Gmail.
 
 Developers: run the app with `DESK_FAKE_MAIL=1` (and a scratch store) to get two sample
-accounts from an in-memory Gmail, no Google client needed.
+accounts from an in-memory Gmail, no Google client needed. `DESK_NO_KEYCHAIN=1` keeps a
+throwaway copy (screenshots, scripts) from reading the Claude key in your login keychain.
 
 ## Voice: talk to Claude, transcribe meetings
 
@@ -332,6 +337,18 @@ is kept, only text.
   backups but never in the partner share.
 - **Language**: Settings → Voice. It's one language at a time (English or French, US/Canada/
   France), and macOS downloads the speech model the first time.
+- **If recording says Desk isn't allowed while the switch in System Settings is on**: macOS
+  ties each permission to one signed copy of an app. A rebuild from source, or a second copy
+  of Desk signed differently (one from Xcode and one from TestFlight, say), no longer matches
+  the permission the switch shows. Keep one copy of Desk, quit it, forget the old answers and
+  let macOS ask again:
+
+  ```sh
+  tccutil reset ScreenCapture ca.viraltech.desk
+  tccutil reset Microphone ca.viraltech.desk
+  ```
+
+  (Use your own bundle identifier if you changed it in `Config/Local.xcconfig`.)
 
 ## Sharing your desk with a partner
 
