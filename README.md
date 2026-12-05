@@ -365,7 +365,8 @@ ways: what you change on one device changes on the others.
    Don't use the folder you share with a partner: the sync files hold everything, projects
    included.
 2. On the Mac: **Settings (⌘,) → Sharing → Sync my devices → Choose Sync Folder…**
-3. On the iPhone: tap the + beside your avatar, then **Sync my devices → Choose Sync Folder…**
+3. On the iPhone: tap the + beside your avatar (if a partner's avatar is there instead, touch
+   and hold the avatars and choose *Sharing…*), then **Sync my devices → Choose Sync Folder…**
    and pick the same folder in Files.
 4. The second device shows what is already in the folder and asks before merging. It then saves
    a backup of its own planner and merges: blocks, routines, notes, tasks and projects from
@@ -425,7 +426,7 @@ see [Get it running](#get-it-running).
   they are: `Desk/Domain`, `Desk/Persistence` and `Desk/Calendar` (without `CalendarService`). A
   Mac-only API added to one of those folders breaks the iPhone build.
 - The iPhone keeps its own planner on the phone. With *Sync my devices* on (the + beside your
-  avatar) it is the same planner as the Mac's, merged through a folder in your iCloud Drive
+  avatar, or touch and hold the avatars once a partner is connected) it is the same planner as the Mac's, merged through a folder in your iCloud Drive
   while Desk is open; see [The same planner on your Mac and iPhone](#the-same-planner-on-your-mac-and-iphone).
   Without it, nothing leaves the phone.
 - It can also *read* the desks in a shared folder (the second avatar, or the + beside yours):

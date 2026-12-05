@@ -132,7 +132,7 @@ private struct SyncDevicesSection: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("The same planner on your Mac and iPhone").font(.headline)
-                    Text("Choose a folder only you can see, for example a new “Desk Sync” folder in iCloud Drive. Then, in Desk on your iPhone, tap the + beside your avatar and pick the same folder under Sync my devices.")
+                    Text("Choose a folder only you can see, for example a new “Desk Sync” folder in iCloud Drive. Then, in Desk on your iPhone, tap the + beside your avatar (with a partner connected, touch and hold the avatars and choose Sharing…) and pick the same folder under Sync my devices.")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("No server is involved. Don’t use the folder you share with a partner: the sync file holds everything, projects included. The first time two devices meet, Desk saves a backup of each, then merges them — nothing is replaced.")
