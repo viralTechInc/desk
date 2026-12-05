@@ -104,6 +104,18 @@ enum OverlapLayout {
         return max(natural, min(floor, room))
     }
 
+    /// For an item with shorter items drawn on top of it (a call inside "Work"): the height
+    /// left for its own label above the first of them, so the two labels never share the
+    /// same spot. Zero when one of them starts with it; nil when nothing sits inside it.
+    static func labelRoom<Item: TimelineItem>(
+        of item: LaidOutItem<Item>, among items: [LaidOutItem<Item>], geometry: TimelineGeometry, gap: CGFloat = 2
+    ) -> CGFloat? {
+        guard item.isContainer else { return nil }
+        let firstInside = items.lazy.filter { contains(item.item, $0.item) }.map(\.item.startMinutes).min()
+        guard let firstInside else { return nil }
+        return max(geometry.height(forDuration: firstInside - item.item.startMinutes) - gap, 0)
+    }
+
     /// `a` fully contains `b`: same span or wider on both ends, and strictly longer (two
     /// items with identical times are peers, not a container and its content).
     static func contains<Item: TimelineItem>(_ a: Item, _ b: Item) -> Bool {

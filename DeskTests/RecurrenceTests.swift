@@ -188,6 +188,30 @@ struct OverlapLayoutTests {
         #expect(OverlapLayout.visualHeight(of: a, among: lanes, geometry: g, floor: 16) == 8)
     }
 
+    @Test func containerLabelKeepsToTheRoomAboveWhatSitsInside() {
+        // Fit-to-window: 30 pt per hour.
+        let g = TimelineGeometry(startHour: 6, endHour: 22, hourHeight: 30)
+        func room(_ title: String, in items: [EventOccurrence]) -> CGFloat? {
+            let laid = OverlapLayout.layout(items)
+            return OverlapLayout.labelRoom(of: laid.first { $0.event.title == title }!, among: laid, geometry: g)
+        }
+        // A call two hours into "Work": 60 pt above it, less the 2 pt gap.
+        #expect(room("Work", in: [occ("Work", 480, 1020), occ("Call", 600, 660), occ("Lunch", 720, 780)]) == 58)
+        // A partner's block half an hour in leaves a thin strip; one that starts with the
+        // container leaves nothing, so the container shows no words under it.
+        let thin = room("Dinner", in: [occ("Dinner", 1140, 1260), occ("Pilates", 1170, 1230)])
+        #expect(thin == 13 && BlockLabelStrip.hidesLabel(in: thin))
+        let none = room("Family time", in: [occ("Family time", 600, 840), occ("Team sync", 600, 660)])
+        #expect(none == 0 && BlockLabelStrip.hidesLabel(in: none))
+        // Blocks with nothing inside them, and blocks that only share the width, keep the lot.
+        #expect(room("Call", in: [occ("Work", 480, 1020), occ("Call", 600, 660)]) == nil)
+        #expect(room("a", in: [occ("a", 480, 600), occ("b", 540, 660)]) == nil)
+        #expect(!BlockLabelStrip.hidesLabel(in: nil))
+        // The label is laid out for the strip, not the whole block.
+        #expect(BlockLabelStrip.labelHeight(block: 268, room: 58) == 58)
+        #expect(BlockLabelStrip.labelHeight(block: 28, room: nil) == 28)
+    }
+
     @Test func geometryMapsMinutesToPoints() {
         let g = TimelineGeometry(startHour: 6, endHour: 22, hourHeight: 64)
         #expect(g.y(forMinutes: 6 * 60) == 0)

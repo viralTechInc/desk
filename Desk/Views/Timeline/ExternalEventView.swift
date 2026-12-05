@@ -8,17 +8,23 @@ struct ExternalEventView: View {
     var compact = false
     /// Under ~20 pt: one tiny line so a short meeting still reads.
     var micro = false
+    /// For an event with shorter items drawn on top of it: the height above the first of
+    /// them, which is all its label may use. Nil when the whole event is free for the label.
+    var labelRoom: CGFloat? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let color = event.color
-        HStack(alignment: micro ? .center : .top, spacing: 0) {
+        HStack(alignment: micro && labelRoom == nil ? .center : .top, spacing: 0) {
             Rectangle()
                 .fill(color)
                 .frame(width: 3)
                 .padding(.vertical, micro ? 1 : 2)
                 .mask(VStack(spacing: 2) { ForEach(0..<40, id: \.self) { _ in Rectangle().frame(height: 3) } })
-            if micro {
+            Group {
+            if BlockLabelStrip.hidesLabel(in: labelRoom) {
+                EmptyView()   // no room above the item inside: the outline alone
+            } else if micro {
                 Text(event.displayTitle)
                     .font(Font.system(size: 9.5, weight: .medium))
                     .lineLimit(1)
@@ -51,9 +57,11 @@ struct ExternalEventView: View {
             .padding(.horizontal, 6)
             .padding(.vertical, compact ? 2 : 5)
             }
+            }
+            .modifier(BlockLabelStrip(room: labelRoom, centered: micro))
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: micro ? .leading : .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: micro && labelRoom == nil ? .leading : .topLeading)
         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(color.opacity(scheme == .dark ? 0.16 : 0.09)))
         .overlay(
             RoundedRectangle(cornerRadius: 4, style: .continuous)

@@ -284,13 +284,16 @@ private struct DayColumn: View {
     private func readOnlyBlockView(_ occ: EventOccurrence, _ item: LaidOutItem<ScheduleEntry>, among laidOut: [LaidOutItem<ScheduleEntry>], owner: String) -> some View {
         let (x, width) = frame(for: item)
         let height = OverlapLayout.visualHeight(of: item, among: laidOut, geometry: geometry, floor: 16)
+        let room = OverlapLayout.labelRoom(of: item, among: laidOut, geometry: geometry)
+        let labelHeight = BlockLabelStrip.labelHeight(block: height, room: room)
         let isSelected = selectedReadOnlyID == occ.id
-        TimeBlockView(occurrence: occ, isSelected: isSelected, compact: height < 34, micro: height < 20, isContainer: item.isContainer)
+        TimeBlockView(occurrence: occ, isSelected: isSelected, compact: labelHeight < 34, micro: labelHeight < 20,
+                      isContainer: item.isContainer, labelRoom: room)
             .pencilledOut(isElapsed(occ))
             .frame(width: width, height: height)
             .contentShape(Rectangle())
             .onTapGesture { selectedReadOnlyID = occ.id }
-            .help(height < 20 ? "\(occ.displayTitle) · \(TimeFormat.range(occ.startMinutes, occ.endMinutes))" : "")
+            .help(labelHeight < 20 ? "\(occ.displayTitle) · \(TimeFormat.range(occ.startMinutes, occ.endMinutes))" : "")
             .popover(isPresented: Binding(get: { selectedReadOnlyID == occ.id }, set: { if !$0 { selectedReadOnlyID = nil } }),
                      arrowEdge: columnCount > 1 && index >= columnCount - 2 ? .leading : .trailing) {
                 ReadOnlyBlockPopover(occurrence: occ, owner: owner)
@@ -307,8 +310,10 @@ private struct DayColumn: View {
     private func externalView(_ ev: ExternalEvent, _ item: LaidOutItem<ScheduleEntry>, among laidOut: [LaidOutItem<ScheduleEntry>]) -> some View {
         let (x, width) = frame(for: item)
         let height = OverlapLayout.visualHeight(of: item, among: laidOut, geometry: geometry, floor: 16)
+        let room = OverlapLayout.labelRoom(of: item, among: laidOut, geometry: geometry)
+        let labelHeight = BlockLabelStrip.labelHeight(block: height, room: room)
         let isSelected = selectedExternalID == ev.id
-        ExternalEventView(event: ev, isSelected: isSelected, compact: height < 34, micro: height < 20)
+        ExternalEventView(event: ev, isSelected: isSelected, compact: labelHeight < 34, micro: labelHeight < 20, labelRoom: room)
             .pencilledOut(isElapsed(ev))
             .frame(width: width, height: height)
             .contentShape(Rectangle())
@@ -337,11 +342,13 @@ private struct DayColumn: View {
     private func blockView(_ occ: EventOccurrence, _ item: LaidOutItem<ScheduleEntry>, among laidOut: [LaidOutItem<ScheduleEntry>]) -> some View {
         let (x, width) = frame(for: item)
         let height = OverlapLayout.visualHeight(of: item, among: laidOut, geometry: geometry, floor: 16)
+        let room = OverlapLayout.labelRoom(of: item, among: laidOut, geometry: geometry)
+        let labelHeight = BlockLabelStrip.labelHeight(block: height, room: room)
         let isSelected = appState.selectedOccurrenceID == occ.id
         let isEditing = appState.editingOccurrenceID == occ.id
 
         TimeBlockView(occurrence: occ, isSelected: isSelected || isEditing, isDimmed: draggingID == occ.id && isMoving,
-                      compact: height < 34, micro: height < 20, isContainer: item.isContainer)
+                      compact: labelHeight < 34, micro: labelHeight < 20, isContainer: item.isContainer, labelRoom: room)
             .pencilledOut(isElapsed(occ) && !isSelected && !isEditing)
             .frame(width: width, height: height)
             .contentShape(Rectangle())
@@ -351,7 +358,7 @@ private struct DayColumn: View {
                     .frame(height: min(8, max(3, (height / 3).rounded(.down))))
                     .gesture(resizeGesture(occ))
             }
-            .help(height < 20 ? "\(occ.displayTitle) · \(TimeFormat.range(occ.startMinutes, occ.endMinutes))" : "")
+            .help(labelHeight < 20 ? "\(occ.displayTitle) · \(TimeFormat.range(occ.startMinutes, occ.endMinutes))" : "")
             .contextMenu { contextMenu(occ) }
             .popover(isPresented: Binding(
                 get: { appState.editingOccurrenceID == occ.id },
