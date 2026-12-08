@@ -80,6 +80,10 @@ enum DemoContent {
                                     tones[(day.day + i) % tones.count], now: now))
             }
         }
+        let since = calendar.adding(days: -20, to: today)
+        let habits = ["Meds", "Walk 30 min", "Read 20 pages", "Inbox zero"].enumerated().map { i, text in
+            HabitRecord(text: text, sortOrder: i, startsOn: since, createdAt: now)
+        }
         let page = PageRecord(
             date: today,
             priorities: ["Finish Desk iPhone mockups", "Send the project proposal"],
@@ -89,9 +93,12 @@ enum DemoContent {
                 TaskItem(text: "Order PLA filament", isDone: true, doneAt: now, doneOn: today.key),
                 TaskItem(text: "Book barber for Saturday"),
             ],
+            habits: habits.prefix(2).map { HabitCheck(id: $0.id, text: $0.text, doneAt: now) },
             createdAt: now, updatedAt: now)
-        return BackupDocument(exportedAt: now, timeZone: calendar.timeZone.identifier, pages: [page], weeks: [],
-                              blocks: blocks, rules: [], overrides: [])
+        var doc = BackupDocument(exportedAt: now, timeZone: calendar.timeZone.identifier, pages: [page], weeks: [],
+                                 blocks: blocks, rules: [], overrides: [])
+        doc.habits = habits
+        return doc
     }
 
     private static func partner(today: LocalDate, calendar: DeskCalendar, now: Date) -> BackupDocument {

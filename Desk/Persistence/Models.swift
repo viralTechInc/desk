@@ -14,14 +14,19 @@ final class DailyPage {
     /// The brain dump's task list as JSON (`[TaskItem]`); NULL when empty or on rows written
     /// before the column existed. See `tasks`.
     var tasksRaw: String?
+    /// What was ticked off on the "Every day" list this day, as JSON (`[HabitCheck]`); NULL
+    /// when nothing was. See `DailyChecklist`.
+    var habitsRaw: String?
     var createdAt: Date
     var updatedAt: Date
 
-    init(dateKey: Int, priorities: [String] = [], brainDump: String = "", tasks: [TaskItem] = [], now: Date = Date()) {
+    init(dateKey: Int, priorities: [String] = [], brainDump: String = "", tasks: [TaskItem] = [],
+         habits: [HabitCheck] = [], now: Date = Date()) {
         self.dateKey = dateKey
         self.priorities = priorities
         self.brainDump = brainDump
         self.tasksRaw = tasks.storageJSON
+        self.habitsRaw = habits.storageJSON
         self.createdAt = now
         self.updatedAt = now
     }
@@ -33,9 +38,14 @@ final class DailyPage {
         set { tasksRaw = newValue.storageJSON }
     }
 
+    var habits: [HabitCheck] {
+        get { [HabitCheck].fromStorage(habitsRaw) }
+        set { habitsRaw = newValue.storageJSON }
+    }
+
     /// A page with no user text is considered empty and may be pruned.
     var isBlank: Bool {
-        brainDump.isEmpty && tasksRaw == nil && priorities.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        brainDump.isEmpty && tasksRaw == nil && habitsRaw == nil && priorities.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 }
 
@@ -254,6 +264,39 @@ final class Project {
     }
 }
 
+/// One line of the "Every day" checklist (see `DailyChecklist`). Removing one from the list
+/// ends it rather than deleting it, so the days it was on keep it.
+@Model
+final class DailyHabit {
+    @Attribute(.unique) var id: UUID
+    var text: String
+    var sortOrder: Int
+    var startsOnKey: Int
+    var endsAfterKey: Int?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(record r: HabitRecord) {
+        id = r.id
+        text = r.text
+        sortOrder = r.sortOrder
+        startsOnKey = r.startsOn.key
+        endsAfterKey = r.endsAfter?.key
+        createdAt = r.createdAt
+        updatedAt = r.updatedAt
+    }
+
+    var record: HabitRecord {
+        HabitRecord(id: id, text: text, sortOrder: sortOrder, startsOn: LocalDate(key: startsOnKey)!,
+                    endsAfter: endsAfterKey.flatMap(LocalDate.init(key:)), createdAt: createdAt, updatedAt: updatedAt)
+    }
+
+    func apply(_ r: HabitRecord) {
+        text = r.text; sortOrder = r.sortOrder; startsOnKey = r.startsOn.key; endsAfterKey = r.endsAfter?.key
+        createdAt = r.createdAt; updatedAt = r.updatedAt
+    }
+}
+
 /// The transcript of one recorded meeting. Linked to its calendar event by EventKit's
 /// identifier and the day (calendar events themselves are never stored); ad-hoc recordings
 /// have no event. Kept out of the partner share.
@@ -284,7 +327,7 @@ final class MeetingNote {
 enum DeskSchema {
     static let models: [any PersistentModel.Type] = [
         DailyPage.self, WeeklyPage.self, TimeBlock.self, RecurrenceRule.self, OccurrenceOverride.self,
-        ProjectFolder.self, Project.self, MeetingNote.self,
+        ProjectFolder.self, Project.self, MeetingNote.self, DailyHabit.self,
     ]
 
     /// Bumped whenever the backup/model layout changes.

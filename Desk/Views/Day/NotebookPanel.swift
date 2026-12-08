@@ -22,6 +22,9 @@ struct NotebookPanel: View {
                 .padding(.bottom, 6)
             PriorityEditor(editor: editor)
 
+            EveryDayStrip(date: editor.date)
+                .padding(.top, 20)
+
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -71,7 +74,7 @@ struct NotebookPanel: View {
                 }
                 .padding(.leading, Theme.padding)
             }
-            .padding(.top, 26)
+            .padding(.top, 22)
         }
         .padding(Theme.padding)
     }

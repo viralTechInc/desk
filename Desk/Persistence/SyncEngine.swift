@@ -5,8 +5,10 @@ import Foundation
 //
 // The planner is seen as a flat map of small registers, each holding one value:
 //
-//   block:<id>, rule:<id>, override:<rule>:<day>, folder:<id>   one whole record each
-//   page:<day>/priorities, /brainDump, /order, /task:<id>        a daily page, field by field
+//   block:<id>, rule:<id>, override:<rule>:<day>, folder:<id>,
+//   habit:<id>                                                   one whole record each
+//   page:<day>/priorities, /brainDump, /order, /task:<id>,
+//              /habit:<id>                                       a daily page, field by field
 //   week:<day>/intentions, /brainDump, /carried, /review, /order, /task:<id>
 //   project:<id> (it exists), /title, /notes, /place, /order, /task:<id>
 //
@@ -84,12 +86,17 @@ enum SyncValue: Hashable, Sendable {
     case order([UUID])
     case day(LocalDate)
     case review(WeekReview)
+    /// One thing on the "Every day" list.
+    case habit(HabitRecord)
+    /// A habit ticked off on a day (its register is gone while it isn't).
+    case check(HabitCheck)
 }
 
 enum SyncKey {
     static func block(_ id: UUID) -> String { "block:\(id.uuidString)" }
     static func rule(_ id: UUID) -> String { "rule:\(id.uuidString)" }
     static func folder(_ id: UUID) -> String { "folder:\(id.uuidString)" }
+    static func habit(_ id: UUID) -> String { "habit:\(id.uuidString)" }
     static func project(_ id: UUID) -> String { "project:\(id.uuidString)" }
     static func page(_ date: LocalDate) -> String { "page:\(date.key)" }
     static func week(_ weekStart: LocalDate) -> String { "week:\(weekStart.key)" }
@@ -142,6 +149,11 @@ extension BackupDocument {
             addLines(page.priorities, as: "\(record)/priorities")
             addText(page.brainDump, as: "\(record)/brainDump")
             addTasks(page.tasks, under: record)
+            for check in page.habits { values["\(record)/habit:\(check.id.uuidString)"] = .check(check) }
+        }
+        for habit in habits {
+            values[SyncKey.habit(habit.id)] = .habit(habit)
+            edited[SyncKey.habit(habit.id)] = habit.updatedAt
         }
         for week in weeks {
             let record = SyncKey.week(week.weekStart)
@@ -255,10 +267,17 @@ extension BackupDocument {
                 if case .override(let r)? = f[""], ruleIDs.contains(r.ruleID) { doc.overrides.append(r) }
             case "folder":
                 if case .folder(let r)? = f[""] { doc.folders.append(r) }
+            case "habit":
+                if case .habit(let r)? = f[""] { doc.habits.append(r) }
             case "page":
                 guard let date = Int(SyncKey.name(of: record)).flatMap(LocalDate.init(key:)) else { continue }
+                let checks = f.compactMap { field, value -> HabitCheck? in
+                    guard field.hasPrefix("habit:"), case .check(let c) = value else { return nil }
+                    return c
+                }.sorted { ($0.doneAt, $0.id.uuidString) < ($1.doneAt, $1.id.uuidString) }
                 doc.pages.append(PageRecord(date: date, priorities: lines(f["priorities"]), brainDump: text(f["brainDump"]),
-                                            tasks: tasks(f, record: record), createdAt: created(record), updatedAt: updated(record)))
+                                            tasks: tasks(f, record: record), habits: checks,
+                                            createdAt: created(record), updatedAt: updated(record)))
             case "week":
                 guard let start = Int(SyncKey.name(of: record)).flatMap(LocalDate.init(key:)) else { continue }
                 var carried: LocalDate?
@@ -287,6 +306,7 @@ extension BackupDocument {
         doc.overrides.sort { ($0.originalDate.key, $0.id.uuidString) < ($1.originalDate.key, $1.id.uuidString) }
         doc.folders.sort { ($0.sortOrder, $0.createdAt, $0.id.uuidString) < ($1.sortOrder, $1.createdAt, $1.id.uuidString) }
         doc.projects.sort { ($0.sortOrder, $0.createdAt, $0.id.uuidString) < ($1.sortOrder, $1.createdAt, $1.id.uuidString) }
+        doc.habits = DailyChecklist.sorted(doc.habits)
         return doc
     }
 

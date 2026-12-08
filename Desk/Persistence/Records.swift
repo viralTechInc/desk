@@ -8,25 +8,30 @@ struct PageRecord: Codable, Hashable, Sendable {
     var priorities: [String]
     var brainDump: String
     var tasks: [TaskItem]
+    /// What was ticked off on the "Every day" list that day.
+    var habits: [HabitCheck]
     var createdAt: Date
     var updatedAt: Date
 
-    init(date: LocalDate, priorities: [String], brainDump: String, tasks: [TaskItem] = [], createdAt: Date, updatedAt: Date) {
+    init(date: LocalDate, priorities: [String], brainDump: String, tasks: [TaskItem] = [], habits: [HabitCheck] = [],
+         createdAt: Date, updatedAt: Date) {
         self.date = date
         self.priorities = priorities
         self.brainDump = brainDump
         self.tasks = tasks
+        self.habits = habits
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
-    // Backups written before task lists existed have no `tasks` key.
+    // Backups written before task lists / the "Every day" list existed have no `tasks` / `habits` key.
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         date = try c.decode(LocalDate.self, forKey: .date)
         priorities = try c.decode([String].self, forKey: .priorities)
         brainDump = try c.decode(String.self, forKey: .brainDump)
         tasks = try c.decodeIfPresent([TaskItem].self, forKey: .tasks) ?? []
+        habits = try c.decodeIfPresent([HabitCheck].self, forKey: .habits) ?? []
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
     }
@@ -161,6 +166,8 @@ struct BackupDocument: Codable, Sendable {
     var projects: [ProjectRecord] = []
     /// Meeting transcripts (absent in backups written before recording existed). Never shared.
     var meetings: [MeetingRecord] = []
+    /// The "Every day" list (absent in backups written before it existed).
+    var habits: [HabitRecord] = []
 
     var summary: String {
         var parts: [String] = []
@@ -203,6 +210,7 @@ extension BackupDocument {
         folders = try c.decodeIfPresent([FolderRecord].self, forKey: .folders) ?? []
         projects = try c.decodeIfPresent([ProjectRecord].self, forKey: .projects) ?? []
         meetings = try c.decodeIfPresent([MeetingRecord].self, forKey: .meetings) ?? []
+        habits = try c.decodeIfPresent([HabitRecord].self, forKey: .habits) ?? []
     }
 }
 
@@ -210,10 +218,12 @@ extension BackupDocument {
 
 extension DailyPage {
     var record: PageRecord {
-        PageRecord(date: date, priorities: priorities, brainDump: brainDump, tasks: tasks, createdAt: createdAt, updatedAt: updatedAt)
+        PageRecord(date: date, priorities: priorities, brainDump: brainDump, tasks: tasks, habits: habits,
+                   createdAt: createdAt, updatedAt: updatedAt)
     }
     convenience init(record r: PageRecord) {
-        self.init(dateKey: r.date.key, priorities: r.priorities, brainDump: r.brainDump, tasks: r.tasks, now: r.createdAt)
+        self.init(dateKey: r.date.key, priorities: r.priorities, brainDump: r.brainDump, tasks: r.tasks, habits: r.habits,
+                  now: r.createdAt)
         self.updatedAt = r.updatedAt
     }
 }

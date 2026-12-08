@@ -159,6 +159,12 @@ enum DebugHooks {
                     if done { editor.tasks.toggle(id: t.id, on: state.selectedDate) }
                 }
             }
+        case "habit":
+            // Adds to the "Every day" list and, with done, ticks it off on the selected day:
+            // habit <text> [done].
+            if let text = info["value"], let h = model.store.addHabit(text), info["done"] == "1" {
+                model.store.toggleHabit(h.id, on: state.selectedDate)
+            }
         case "folder":
             // Creates a folder: folder <name>.
             if let name = info["value"] { model.store.createFolder(named: name) }

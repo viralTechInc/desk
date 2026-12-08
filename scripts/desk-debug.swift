@@ -7,6 +7,7 @@
 //              build/desk-debug type "some text"
 //              build/desk-debug appearance dark|light|system
 //              build/desk-debug task "Call mom" [done] [week]
+//              build/desk-debug habit "Walk" [done]
 //              build/desk-debug folder "Clients"
 //              build/desk-debug project "Website redesign" ["Clients"] [notes=...] [task=...]
 //              build/desk-debug action inbox | syncMail | previewAccounts | openMessage [n] | fileMessage [project]
@@ -20,6 +21,7 @@ case "screenshot": info["path"] = a[2]
 case "action": info["name"] = a[2]; if a.count > 3 { info["value"] = a[3] }
 case "date", "type", "appearance": info["value"] = a[2]
 case "block": info["value"] = a[2]; info["start"] = a[3]; info["end"] = a[4]
+case "habit": info["value"] = a[2]; if a.contains("done") { info["done"] = "1" }
 case "task": info["value"] = a[2]; if a.contains("done") { info["done"] = "1" }; if a.contains("week") { info["scope"] = "week" }
 case "folder": info["value"] = a[2]
 case "project":

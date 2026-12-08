@@ -166,6 +166,46 @@ struct SyncEngineTests {
         }
     }
 
+    @Test func twoDevicesTickingDifferentHabitsOnTheSameDayKeepBoth() throws {
+        let meds = HabitRecord(text: "Meds", sortOrder: 0, startsOn: monday, createdAt: t(0))
+        let walk = HabitRecord(text: "Walk", sortOrder: 1, startsOn: monday, createdAt: t(0))
+        var start = planner()
+        start.habits = [meds, walk]
+        var (mac, phone) = try pair(start)
+
+        func tick(_ habit: HabitRecord, on peer: inout Peer, at time: Date) {
+            let checks = peer.page(tuesday)?.habits ?? []
+            let after = DailyChecklist.toggling(habit.id, on: tuesday, habits: peer.doc.habits, checks: checks, now: time)
+            if let i = peer.doc.pages.firstIndex(where: { $0.date == tuesday }) {
+                peer.doc.pages[i].habits = after
+            } else {
+                peer.doc.pages.append(page(tuesday, at: time))
+                peer.doc.pages[peer.doc.pages.count - 1].habits = after
+            }
+        }
+        // Neither has seen the other's tick; the phone also renames one.
+        tick(meds, on: &mac, at: t(100))
+        tick(walk, on: &phone, at: t(110))
+        phone.doc.habits[1].text = "Walk 30 min"
+        phone.doc.habits[1].updatedAt = t(110)
+
+        let fm = try mac.publish(at: t(200)), fp = try phone.publish(at: t(200))
+        mac.pull(fp, at: t(201))
+        phone.pull(fm, at: t(201))
+
+        for device in [mac, phone] {
+            let checks = try #require(device.page(tuesday)).habits
+            #expect(Set(checks.map(\.id)) == [meds.id, walk.id])
+            #expect(device.doc.habits.map(\.text) == ["Meds", "Walk 30 min"])
+        }
+        #expect(mac.doc.hasSameContent(as: phone.doc))
+
+        // An untick travels as a deletion.
+        tick(meds, on: &mac, at: t(300))
+        phone.pull(try mac.publish(at: t(400)), at: t(401))
+        #expect(phone.page(tuesday)?.habits.map(\.id) == [walk.id])
+    }
+
     @Test func textEditedOnBothDevicesKeepsBothSides() throws {
         var (a, b) = try pair(planner(pages: [page(monday, brainDump: "groceries", at: t(0))]))
         a.doc.pages[0].brainDump = "groceries\nbook dentist"

@@ -263,6 +263,103 @@ final class PlannerStore {
         return p
     }
 
+    // MARK: - Every day
+
+    /// The whole "Every day" list, ended habits included, in list order.
+    func habitRecords() -> [HabitRecord] {
+        _ = revision
+        return DailyChecklist.sorted(fetch(FetchDescriptor<DailyHabit>()).map(\.record))
+    }
+
+    /// The habits still on the list from today on: what the list editor shows.
+    func currentHabits() -> [HabitRecord] {
+        let today = calendar.today(now: now())
+        return habitRecords().filter { $0.isOnList(from: today) }
+    }
+
+    /// `date`'s checklist. Views that show it re-derive on every change.
+    func habitLines(on date: LocalDate) -> [HabitLine] {
+        _ = revision
+        return DailyChecklist.lines(on: date, habits: habitRecords(), checks: fetchPage(date)?.habits ?? [])
+    }
+
+    /// Ticks a habit off on `date`, or back on.
+    func toggleHabit(_ id: UUID, on date: LocalDate) {
+        let page = fetchPage(date)
+        let before = page?.habits ?? []
+        let after = DailyChecklist.toggling(id, on: date, habits: habitRecords(), checks: before, now: now())
+        guard after != before else { return }
+        let model = page ?? insertPage(date)
+        model.habits = after
+        model.updatedAt = now()
+        touchedPages.insert(date)
+        revision &+= 1
+        scheduleSave()
+    }
+
+    /// Adds a habit at the end of the list, from today on. Returns nil for blank text.
+    @discardableResult
+    func addHabit(_ text: String) -> HabitRecord? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let order = (fetch(FetchDescriptor<DailyHabit>()).map(\.sortOrder).max() ?? -1) + 1
+        let record = HabitRecord(text: text, sortOrder: order, startsOn: calendar.today(now: now()), createdAt: now())
+        context.insert(DailyHabit(record: record))
+        commit()
+        return record
+    }
+
+    /// Changes a habit's words on every day that hasn't ticked it off yet (ticked days keep
+    /// the words they had). Blank text changes nothing.
+    func renameHabit(_ id: UUID, to text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let habit = fetchHabit(id), habit.text != text else { return }
+        habit.text = text
+        habit.updatedAt = now()
+        revision &+= 1
+        scheduleSave()
+    }
+
+    /// Takes a habit off the list from today on. Earlier days keep it; one added today is
+    /// deleted outright. Today keeps it only if it was already ticked off.
+    func removeHabit(_ id: UUID) {
+        guard let habit = fetchHabit(id) else { return }
+        let today = calendar.today(now: now())
+        if habit.startsOnKey >= today.key {
+            context.delete(habit)
+        } else {
+            habit.endsAfterKey = calendar.adding(days: -1, to: today).key
+            habit.updatedAt = now()
+        }
+        commit()
+    }
+
+    /// Reorders the list the editor shows (`currentHabits`), like `Array.move`.
+    func moveHabits(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var ids = currentHabits().map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        reorderHabits(ids)
+    }
+
+    /// Puts the listed habits in this order (others keep theirs, after them).
+    func reorderHabits(_ ids: [UUID]) {
+        var changed = false
+        for (index, id) in ids.enumerated() {
+            guard let habit = fetchHabit(id), habit.sortOrder != index else { continue }
+            habit.sortOrder = index
+            habit.updatedAt = now()
+            changed = true
+        }
+        guard changed else { return }
+        commit()
+    }
+
+    private func fetchHabit(_ id: UUID) -> DailyHabit? {
+        var d = FetchDescriptor<DailyHabit>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return fetch(d).first
+    }
+
     // MARK: - Projects
 
     /// Folders in sidebar order.
@@ -897,7 +994,8 @@ final class PlannerStore {
             overrides: fetch(FetchDescriptor<OccurrenceOverride>(sortBy: [SortDescriptor(\.originalDateKey)])).map(\.record),
             folders: folderRecords(),
             projects: allProjects().map(\.record),
-            meetings: meetingRecords())
+            meetings: meetingRecords(),
+            habits: DailyChecklist.sorted(fetch(FetchDescriptor<DailyHabit>()).map(\.record)))
     }
 
     static func decodeBackup(_ data: Data) throws -> BackupDocument {
@@ -926,6 +1024,7 @@ final class PlannerStore {
         for r in doc.folders { context.insert(ProjectFolder(record: r)) }
         for r in doc.projects { context.insert(Project(record: r)) }
         for r in doc.meetings { context.insert(MeetingNote(record: r)) }
+        for r in doc.habits { context.insert(DailyHabit(record: r)) }
     }
 
     /// Removes exactly the records `SeedData` adds for the week containing `date`, leaving
@@ -998,6 +1097,7 @@ final class PlannerStore {
         for p in fetch(FetchDescriptor<ProjectFolder>()) { context.delete(p) }
         for p in fetch(FetchDescriptor<Project>()) { context.delete(p) }
         for p in fetch(FetchDescriptor<MeetingNote>()) { context.delete(p) }
+        for p in fetch(FetchDescriptor<DailyHabit>()) { context.delete(p) }
     }
 
     /// Call after bulk replacement so editors and undo don't refer to stale objects.
@@ -1049,11 +1149,13 @@ final class PlannerStore {
         let currentPages = Dictionary(current.pages.map { ($0.date, $0) }, uniquingKeysWith: { a, _ in a })
         for r in target.pages {
             let old = currentPages[r.date]
-            if let old, old.priorities == r.priorities, old.brainDump == r.brainDump, old.tasks == r.tasks { continue }
+            if let old, old.priorities == r.priorities, old.brainDump == r.brainDump, old.tasks == r.tasks,
+               old.habits == r.habits { continue }
             if let model = fetchPage(r.date) {
                 model.priorities = r.priorities
                 model.brainDump = r.brainDump
                 model.tasks = r.tasks
+                model.habits = r.habits
                 model.updatedAt = r.updatedAt
             } else {
                 context.insert(DailyPage(record: r))
@@ -1117,6 +1219,17 @@ final class PlannerStore {
         }
         let haveFolders = Set(current.folders.map(\.id))
         for r in target.folders where !haveFolders.contains(r.id) { context.insert(ProjectFolder(record: r)) }
+
+        let wantedHabits = Dictionary(target.habits.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for old in current.habits {
+            switch wantedHabits[old.id] {
+            case nil: if let model = fetchHabit(old.id) { context.delete(model) }
+            case let r? where r != old: fetchHabit(old.id)?.apply(r)
+            default: break
+            }
+        }
+        let haveHabits = Set(current.habits.map(\.id))
+        for r in target.habits where !haveHabits.contains(r.id) { context.insert(DailyHabit(record: r)) }
 
         // Overrides are one per occurrence (routine + day), whatever id each device gave its own.
         func occurrence(_ r: OverrideRecord) -> String { SyncKey.override(rule: r.ruleID, original: r.originalDate) }

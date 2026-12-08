@@ -212,11 +212,18 @@ final class SharingService {
         publishTask?.cancel()
         publishTask = nil
         guard let folderURL else { return }
-        // Projects stay on this Mac: the partner pages have no place for them.
+        // Projects stay on this Mac: the partner pages have no place for them. Neither does
+        // the "Every day" list, which is personal (medication, say).
         var document = store.backupDocument()
         document.folders = []
         document.projects = []
         document.meetings = []
+        document.habits = []
+        document.pages = document.pages.map { page in
+            var page = page
+            page.habits = []
+            return page
+        }
         let file = SharedDeskFile(installID: installID, name: displayName, updatedAt: Date(),
                                   document: document, events: eventsToShare())
         do {

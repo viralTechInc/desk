@@ -22,6 +22,7 @@ struct PlanPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DeskTheme.sectionGap) {
             priorities
+            if !isReadOnly { EveryDaySection(date: date) }
             UpNextCard(date: date)
             brainDump
         }
