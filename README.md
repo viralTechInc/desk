@@ -142,6 +142,10 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
 - `scripts/sync-check.sh` — the same thing outside the test runner: two planner files on disk,
   each opened by its own process, and a plain temporary folder between them. It prints what
   each planner holds after every step. No app, no iCloud, nothing of yours is touched.
+- `scripts/desk-mcp-check.sh` — the AI tool against a planner on disk through a temporary
+  folder: it reads what the "Mac" wrote, its edits (blocks, a routine, notes, tasks, a project,
+  the Every day list, a week review) reach the Mac's own store, an edit is undone, read-only
+  refuses edits, and the MCP handshake answers. Nothing of yours is touched.
 - `DeskUITests` — 5 interaction tests driven by real system events: drag-to-create, move,
   resize and undo; letter shortcuts never typing into notes; notes and priorities surviving
   rapid navigation and relaunch; a block created in one view showing in the other; weekly
@@ -429,6 +433,47 @@ The engine is `Desk/Persistence/SyncEngine.swift` (pure values) and the folder w
 
 This is new. It is covered by unit tests and a scripted run through a local folder; see
 [Known limitations](#known-limitations) for what has not been proven yet.
+
+## Letting an AI assistant use your planner
+
+`desk-mcp` is a small command-line tool that gives an AI assistant (Claude, or any client
+that speaks [MCP](https://modelcontextprotocol.io)) your planner: every day and week you ever
+wrote, your projects, routines and the Every day list, to read, search and edit. It needs
+*Sync my devices* turned on, because that folder is how it reaches the planner. It never opens
+Desk's own database, so Desk can be open or closed.
+
+```bash
+scripts/desk-mcp.sh install
+```
+
+```bash
+desk-mcp setup "$HOME/Library/Mobile Documents/com~apple~CloudDocs/<your sync folder>"
+```
+
+Then add it to your assistant as a local MCP server whose command is `desk-mcp` (the full
+path is `~/.local/bin/desk-mcp`). In Claude Code:
+
+```bash
+claude mcp add desk --scope user -- ~/.local/bin/desk-mcp
+```
+
+In the Claude desktop app, add `"desk": {"command": "/Users/<you>/.local/bin/desk-mcp"}` under
+`mcpServers` in its config file. `skills/desk/` is a skill that teaches an assistant what the
+planner holds and the rules to follow (add rather than replace, ask before deleting); copy the
+folder into `~/.claude/skills/` to use it everywhere.
+
+- **Reading writes nothing.** Until its first edit the tool leaves no file in the sync folder.
+- **An edit is one more device's write.** The tool keeps a file of its own in the folder, and
+  your Mac and iPhone merge it like each other's. In Settings → Sharing → Sync my devices it appears as "Desk AI".
+  The first time Desk merges it, Desk saves a backup, as it does for any new device.
+- **Every edit can be undone.** The tool logs what each edit changed; `desk_edit_log` lists
+  them and `desk_undo_edit` takes one back. The log is in `~/Library/Application Support/desk-mcp/`.
+- **Look but don't touch:** `desk-mcp --read-only` leaves the edit tools out.
+- Without MCP, the same tools run from a shell: `desk-mcp tools`, `desk-mcp call desk_overview`.
+
+Not reachable this way: calendar events and mail (they are not planner data) and meeting
+transcripts (they never leave the device that recorded them). The code is in `DeskMCP/`; it
+compiles the apps' own `SyncEngine` and records, so it merges exactly as they do.
 
 ## Desk for iPhone
 
