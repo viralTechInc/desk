@@ -78,7 +78,7 @@ struct Organizer: Sendable {
             words and language; no folder named "\(Self.meFolder)" (it exists already). Reply with JSON only:
             {"folders": [{"name": "…", "topics": ["…"]}]}
             """
-        guard let reply = try? await model.complete(system: Condenser.system, prompt: taxonomyPrompt, maxTokens: 1_500),
+        guard let reply = try? await model.complete(system: Condenser.system, prompt: taxonomyPrompt, maxTokens: 4_000),
               let taxonomy = ModelJSON.decode(Taxonomy.self, from: reply), !taxonomy.folders.isEmpty else {
             return (placements, false)
         }
@@ -111,8 +111,8 @@ struct Organizer: Sendable {
                 nothing fits. Reply with JSON only:
                 {"assignments": [{"id": 0, "folder": "…", "topic": "…"}]}
                 """
-            // One token per word or so; the reply lists every item.
-            let tokens = min(8_000, 200 + batch.count * 40)
+            // The reply lists every item; room is left for the model's thinking, which counts too.
+            let tokens = min(16_000, 2_000 + batch.count * 40)
             guard let text = try? await model.complete(system: Condenser.system, prompt: prompt, maxTokens: tokens),
                   let decoded = ModelJSON.decode(Assignments.self, from: text) else { continue }
             let allowed = Set(batch)

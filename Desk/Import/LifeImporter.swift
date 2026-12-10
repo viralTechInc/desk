@@ -230,7 +230,7 @@ struct LifeImporter: Sendable {
                 In 2 to 4 sentences, in the person's language: what this is about overall, where it \
                 stands now, and what is still open. Plain text only.
                 """
-            if let text = try? await model.complete(system: "You write short, concrete overviews of a person's own notes.", prompt: prompt, maxTokens: 400) {
+            if let text = try? await model.complete(system: "You write short, concrete overviews of a person's own notes.", prompt: prompt, maxTokens: 1_500) {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty { result[placement] = trimmed }
             }

@@ -198,7 +198,7 @@ struct Condenser: Sendable {
     }
 
     private func ask(_ model: any ImportLanguageModel, _ prompt: String) async throws -> Reply {
-        let text = try await model.complete(system: Self.system, prompt: prompt + "\n\n" + Self.format, maxTokens: 900)
+        let text = try await model.complete(system: Self.system, prompt: prompt + "\n\n" + Self.format, maxTokens: 4_000)
         guard let reply = ModelJSON.decode(Reply.self, from: text) else {
             // Unreadable JSON still carries a summary; keep the prose.
             return Reply(summary: TextTools.clip(text, 400))
@@ -345,7 +345,7 @@ enum ProfileWriter {
             """
         do {
             let text = try await model.complete(system: Condenser.system.replacingOccurrences(of: " Reply with one JSON object and nothing else.", with: ""),
-                                                prompt: prompt, maxTokens: 1_600)
+                                                prompt: prompt, maxTokens: 4_000)
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? (local, false) : (trimmed, true)
         } catch {
