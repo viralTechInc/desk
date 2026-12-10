@@ -35,17 +35,20 @@ final class LifeImportController {
         let urls = self.urls
         let importer = LifeImporter(model: useModel ? model : nil, picturesFolder: ImportLedger.picturesFolder())
         step = .running(ImportProgress(phase: .reading))
+        // Built here, where `self` is a plain reference, so the importer's progress
+        // callback (which runs off the main actor) holds its own weak capture.
+        let report: @Sendable (ImportProgress) -> Void = { [weak self] progress in
+            Task { @MainActor [weak self] in
+                guard let self, case .running = self.step else { return }
+                self.step = .running(progress)
+            }
+        }
         task = Task { [weak self] in
             do {
                 var containers: [any ImportContainer] = []
                 for url in urls { containers.append(try ImportContainers.open(url)) }
                 let ledger = ImportLedger.load()
-                let plan = try await importer.run(containers, ledger: ledger) { progress in
-                    Task { @MainActor [weak self] in
-                        guard let self, case .running = self.step else { return }
-                        self.step = .running(progress)
-                    }
-                }
+                let plan = try await importer.run(containers, ledger: ledger, progress: report)
                 self?.step = .review(plan)
             } catch is CancellationError {
                 self?.step = .choose

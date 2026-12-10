@@ -510,7 +510,8 @@ final class PlannerStore {
         }
         var counts = (folders: 0, projects: 0)
         guard !planned.isEmpty else { return counts }
-        projectTransaction("Import", folders: Set(existingFolder.values.map(\.id)), projects: touchedProjects) {
+        projectTransaction("Import", folders: Set(existingFolder.values.map(\.id)), projects: touchedProjects,
+                           restoringNotesOf: touchedProjects) {
             var createdFolders = Set<UUID>()
             var createdProjects = Set<UUID>()
             var folderOrder = (folders.map(\.sortOrder).max() ?? -1) + 1
@@ -534,6 +535,7 @@ final class PlannerStore {
                         let joiner = match.notes.isEmpty ? "" : "\n\n———\n\n"
                         match.notes += joiner + project.notes
                         match.updatedAt = now()
+                        projectEditors[match.id]?.load(title: match.title, notes: match.notes, tasks: match.tasks)
                     } else {
                         let p = Project(folderID: folder.id, title: project.title.trimmingCharacters(in: .whitespacesAndNewlines),
                                         notes: project.notes, sortOrder: order, now: now())
@@ -878,6 +880,9 @@ final class PlannerStore {
         var projectIDs: Set<UUID> = []
         var folders: [FolderRecord] = []
         var projects: [ProjectRecord] = []
+        /// Projects whose notes this snapshot restores too (an import that merged into them);
+        /// other projects only get their placement back, as notes are edited outside undo.
+        var notesProjectIDs: Set<UUID> = []
     }
 
     private func snapshot(blocks: Set<UUID>, rules: Set<UUID>, folders: Set<UUID> = [], projects: Set<UUID> = []) -> Snapshot {
@@ -892,6 +897,7 @@ final class PlannerStore {
 
     /// The projects counterpart of `transaction`: scope is folders and projects.
     private func projectTransaction(_ name: String, folders: Set<UUID>, projects: Set<UUID>,
+                                    restoringNotesOf notesProjects: Set<UUID> = [],
                                     _ body: () -> (folders: Set<UUID>, projects: Set<UUID>)) {
         var before = snapshot(blocks: [], rules: [], folders: folders, projects: projects)
         let created = body()
@@ -899,7 +905,9 @@ final class PlannerStore {
         let scopeProjects = projects.union(created.projects)
         before.folderIDs = scopeFolders
         before.projectIDs = scopeProjects
-        let after = snapshot(blocks: [], rules: [], folders: scopeFolders, projects: scopeProjects)
+        before.notesProjectIDs = notesProjects
+        var after = snapshot(blocks: [], rules: [], folders: scopeFolders, projects: scopeProjects)
+        after.notesProjectIDs = notesProjects
         registerUndo(name: name, restoring: before, redoing: after)
         pruneProjectEditors()
         commit()
@@ -976,7 +984,12 @@ final class PlannerStore {
         let projectRecords = Dictionary(uniqueKeysWithValues: s.projects.map { ($0.id, $0) })
         for id in s.projectIDs {
             switch (fetchProject(id), projectRecords[id]) {
-            case (let existing?, let record?): existing.applyPlacement(record)
+            case (let existing?, let record?):
+                existing.applyPlacement(record)
+                if s.notesProjectIDs.contains(id), existing.notes != record.notes {
+                    existing.notes = record.notes
+                    projectEditors[id]?.load(title: existing.title, notes: record.notes, tasks: existing.tasks)
+                }
             case (let existing?, nil): context.delete(existing)
             case (nil, let record?): context.insert(Project(record: record))
             case (nil, nil): break
