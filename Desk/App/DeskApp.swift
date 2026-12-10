@@ -16,6 +16,8 @@ final class AppModel {
     let mail: MailStore
     let voice: VoiceController
     let assistant: AssistantModel
+    /// The Chat page's conversation: its own access and picked items, the same models.
+    let chat: AssistantModel
     let startupError: String?
 
     init() {
@@ -83,6 +85,7 @@ final class AppModel {
         #endif
         self.voice = VoiceController(store: store, settings: settings, appState: appState, calendarService: calendarService)
         self.assistant = AssistantModel(store: store)
+        self.chat = AssistantModel(store: store, chatKey: "chat")
         self.startupError = startupError
         // Filings into projects that were deleted are dropped on the next mail sync.
         mail.projectIDs = { [store] in
@@ -184,6 +187,7 @@ struct DeskApp: App {
                 .environment(model.sync)
                 .environment(model.mail)
                 .environment(model.voice)
+                .environment(model.chat)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear {
                     if let err = model.startupError {

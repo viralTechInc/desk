@@ -80,6 +80,17 @@ LM Studio: turn on **Serve on Local Network** in its Developer tab and use port 
 Plain `http://` is allowed for local-network names, IP addresses and `*.ts.net`; Tailscale encrypts
 the traffic itself.
 
+## The Chat page (Mac)
+
+**Chat** in the sidebar (⌘6) is a conversation where you decide what from your Desk goes to the model.
+
+- **What it can reach**: *Only what I pick* (the default) gives the model no tools, so it sees only your messages and the items you pick. *Can look at my Desk* lets it read Projects and the Desk Library on its own without changing anything. *Can look and organize* gives it the same tools as the Assistant window. Changing this starts a new chat, because a session's tools are fixed.
+- **Share with this chat**: tick items in the left column. You can pick About me and memory notes, a project, a whole project folder, a meeting transcript, or any text file in the Desk Library. Search filters the list.
+- The bar above the message field lists what's picked. New or changed items go in front of your next message, inside `<shared>` blocks, with an estimate of the tokens they take. Items already sent unchanged aren't sent again. **Preview what's sent** shows the exact text and where it goes (a cloud provider, or a model on your own machine).
+- One item sends at most 60,000 characters; longer ones are cut, with a note.
+
+The Chat page has its own conversation, access setting and picked items (`chat.access`, `chat.picked`), and it uses the same model list as the Assistant window. The code is in `Desk/Assistant/ChatContext.swift` and `Desk/Views/Chat/ChatPage.swift`.
+
 ## desk-agent
 
 The assistant in a terminal, on a library folder, with any provider:

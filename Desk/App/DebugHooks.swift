@@ -109,6 +109,7 @@ enum DebugHooks {
                 w.title = "Calendars preview"
                 w.makeKeyAndOrderFront(nil)
             case "meetings": state.showMeetings()
+            case "chat": state.show(.chat)
             case "toggleSidebar": AppSidebar.toggle()
             case "seedMeeting":
                 let start = Date().addingTimeInterval(-3600)

@@ -11,11 +11,19 @@ enum DeskAssistant {
         return documents.appendingPathComponent("Desk Library", isDirectory: true)
     }
 
+    /// `access` decides what the model can reach beyond the messages: nothing (`pickedOnly`,
+    /// no tools at all), reading only (`canLook`), or reading and organizing (`canOrganize`).
     @MainActor
     static func makeSession(provider: any ModelProvider, store: PlannerStore?, library: LibraryWorkspace = LibraryWorkspace(root: defaultLibraryURL()),
-                            personName: String? = nil, options: AgentOptions = AgentOptions(),
+                            personName: String? = nil, options: AgentOptions = AgentOptions(), access: ChatAccess = .canOrganize,
                             history: [ChatMessage] = [], approver: ToolApprover?) throws -> AgentSession {
         try library.prepare()
+        if access == .pickedOnly {
+            return AgentSession(provider: provider, system: AssistantPrompt.chat(personName: personName),
+                                tools: [], options: options, history: history, approver: approver)
+        }
+        var options = options
+        if access == .canLook { options.approval = .readOnly }
         var tools = library.tools(canSeeImages: provider.info.supportsImages)
         if let store { tools += ProjectTools.all(store: store) }
         let extra = store == nil ? nil : "Desk's Projects (folders of projects with notes and tasks) are reachable with the projects_ tools; use them for things the person is working on, and the library for everything else."

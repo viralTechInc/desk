@@ -4,6 +4,10 @@ import SwiftUI
 /// same screen runs in the Mac's Assistant window and on the iPhone.
 struct AssistantView: View {
     @Bindable var model: AssistantModel
+    /// The Desk items to share with the next message (the Mac's Chat page); nil elsewhere.
+    var sharing: (@MainActor () -> [ChatPiece])? = nil
+    /// Shown just above the message field (the Chat page's "what gets sent" bar).
+    var composerAccessory: AnyView? = nil
     @State private var draft = ""
     @State private var showsSettings = false
     @FocusState private var inputFocused: Bool
@@ -14,8 +18,10 @@ struct AssistantView: View {
             Divider()
             conversation
             Divider()
+            if let composerAccessory { composerAccessory }
             composer
         }
+        .onAppear { model.reloadProviders() }
         .sheet(isPresented: $showsSettings) {
             AssistantSettingsView(model: model)
         }
@@ -46,6 +52,7 @@ struct AssistantView: View {
             Button("New", systemImage: "square.and.pencil") { model.newConversation() }
                 .disabled(model.lines.isEmpty && !model.isWorking)
             Button("Settings", systemImage: "gearshape") { showsSettings = true }
+                .help("Models and keys")
         }
         .labelStyle(.iconOnly)
         .padding(.horizontal, 14)
@@ -73,7 +80,23 @@ struct AssistantView: View {
         }
     }
 
+    @ViewBuilder
     private var empty: some View {
+        if model.access == .pickedOnly {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Chat with your model about anything. To give it something from your Desk, pick it on the left.")
+                    .foregroundStyle(.secondary)
+                Text("Only your messages and the items you pick are sent. Nothing else leaves Desk.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 20)
+        } else {
+            standardEmpty
+        }
+    }
+
+    private var standardEmpty: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Ask about your notes, have things sorted into folders, or tell it something to remember.")
                 .foregroundStyle(.secondary)
@@ -120,7 +143,7 @@ struct AssistantView: View {
 
     private func send() {
         guard !model.isWorking else { return }
-        model.send(draft)
+        model.send(draft, sharing: sharing?() ?? [])
         draft = ""
         inputFocused = true
     }
@@ -134,11 +157,19 @@ private struct LineView: View {
         case .user:
             HStack {
                 Spacer(minLength: 40)
-                Text(line.text)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.15)))
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(line.text)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.15)))
+                    if !line.shared.isEmpty {
+                        Label("Shared: " + line.shared.joined(separator: ", "), systemImage: "paperclip")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
             }
         case .assistant:
             Text((try? AttributedString(markdown: line.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(line.text))

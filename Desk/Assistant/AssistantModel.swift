@@ -8,6 +8,8 @@ struct AssistantLine: Identifiable, Hashable, Sendable {
     var kind: Kind
     var text: String
     var imageCount = 0
+    /// Titles of the Desk items shared with this message.
+    var shared: [String] = []
 }
 
 /// A tool waiting for the person's yes.
@@ -42,12 +44,29 @@ final class AssistantModel {
             if oldValue != approval { newConversation() }
         }
     }
+    /// What the model may reach beyond the messages. The Mac's Chat page lets the person
+    /// choose; the Assistant window and the iPhone keep `canOrganize`.
+    var access: ChatAccess {
+        didSet {
+            if let accessKey { defaults.set(access.rawValue, forKey: accessKey) }
+            // The tools a session offers are fixed, so a change starts a new chat.
+            if oldValue != access { newConversation() }
+        }
+    }
+    /// The Desk items picked for this chat, in the order picked.
+    var picked: [ChatSource] = [] {
+        didSet { if let pickedKey, let data = try? JSONEncoder().encode(picked) { defaults.set(data, forKey: pickedKey) } }
+    }
+    /// What each item looked like when it was last sent, so only new or changed items go again.
+    private(set) var sentFingerprints: [ChatSource: Int] = [:]
     private(set) var lines: [AssistantLine] = []
     private(set) var isWorking = false
     var pendingApproval: PendingApproval?
 
     @ObservationIgnored private let store: PlannerStore?
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let accessKey: String?
+    @ObservationIgnored private let pickedKey: String?
     @ObservationIgnored private var session: AgentSession?
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -57,9 +76,21 @@ final class AssistantModel {
         static let approval = "assistant.approval"
     }
 
-    init(store: PlannerStore?, defaults: UserDefaults = .standard) {
+    /// `chatKey`: when given, the chat's access and picked items are remembered under keys that
+    /// start with it, and access starts at "only what I pick".
+    init(store: PlannerStore?, defaults: UserDefaults = .standard, chatKey: String? = nil) {
         self.store = store
         self.defaults = defaults
+        self.accessKey = chatKey.map { "\($0).access" }
+        self.pickedKey = chatKey.map { "\($0).picked" }
+        if let chatKey {
+            self.access = ChatAccess(rawValue: defaults.string(forKey: "\(chatKey).access") ?? "") ?? .pickedOnly
+            if let data = defaults.data(forKey: "\(chatKey).picked"), let saved = try? JSONDecoder().decode([ChatSource].self, from: data) {
+                self.picked = saved
+            }
+        } else {
+            self.access = .canOrganize
+        }
         var saved: [ProviderConfig] = []
         if let data = defaults.data(forKey: Keys.providers), let decoded = try? JSONDecoder().decode([ProviderConfig].self, from: data) {
             saved = decoded
@@ -72,6 +103,25 @@ final class AssistantModel {
     }
 
     var selected: ProviderConfig? { providers.first { $0.id == selectedID } }
+
+    /// Picks up models added or changed in another assistant screen (they share the same list).
+    func reloadProviders() {
+        guard let data = defaults.data(forKey: Keys.providers), let saved = try? JSONDecoder().decode([ProviderConfig].self, from: data),
+              !saved.isEmpty, saved != providers else { return }
+        providers = saved
+        if !saved.contains(where: { $0.id == selectedID }) { selectedID = saved.first?.id } else { switchProvider() }
+    }
+
+    // MARK: Picked items
+
+    func isPicked(_ source: ChatSource) -> Bool { picked.contains(source) }
+
+    func togglePicked(_ source: ChatSource) {
+        if let i = picked.firstIndex(of: source) { picked.remove(at: i) } else { picked.append(source) }
+    }
+
+    /// True when this item went to the model earlier in the chat, unchanged since.
+    func wasSent(_ piece: ChatPiece) -> Bool { sentFingerprints[piece.source] == piece.text.hashValue }
 
     var libraryURL: URL { DeskAssistant.defaultLibraryURL() }
 
@@ -130,6 +180,7 @@ final class AssistantModel {
         answerApproval(false)
         session = nil
         lines = []
+        sentFingerprints = [:]
         isWorking = false
     }
 
@@ -137,16 +188,21 @@ final class AssistantModel {
         task?.cancel()
     }
 
-    func send(_ text: String, images: [ImageInput] = []) {
+    /// Sends a message. `sharing`: the picked items, written out; those already sent unchanged
+    /// in this chat are left out, the rest go in front of the message.
+    func send(_ text: String, images: [ImageInput] = [], sharing: [ChatPiece] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !images.isEmpty, !isWorking, let config = selected else { return }
-        lines.append(AssistantLine(kind: .user, text: trimmed, imageCount: images.count))
+        let fresh = sharing.filter { !wasSent($0) }
+        lines.append(AssistantLine(kind: .user, text: trimmed, imageCount: images.count, shared: fresh.map(\.title)))
+        for piece in fresh { sentFingerprints[piece.source] = piece.text.hashValue }
+        let outgoing = ChatContext.preamble(fresh) + (trimmed.isEmpty ? "(see the attached image)" : trimmed)
         isWorking = true
         task = Task { [weak self] in
             guard let self else { return }
             do {
                 let session = try self.currentSession(config)
-                let turn = try await session.send(trimmed.isEmpty ? "(see the attached image)" : trimmed, images: images) { event in
+                let turn = try await session.send(outgoing, images: images) { event in
                     Task { @MainActor [weak self] in self?.show(event) }
                 }
                 if turn.stopReason == .refusal {
@@ -165,7 +221,7 @@ final class AssistantModel {
         if let session { return session }
         let made = try DeskAssistant.makeSession(
             provider: makeProvider(config), store: store,
-            options: AgentOptions(effort: config.kind == .anthropic ? .high : nil, approval: approval),
+            options: AgentOptions(effort: config.kind == .anthropic ? .high : nil, approval: approval), access: access,
             // Holds the model strongly; newConversation() drops the session and with it this.
             approver: { [self] call, effect in
                 await withCheckedContinuation { continuation in

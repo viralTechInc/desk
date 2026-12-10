@@ -2,7 +2,7 @@ import SwiftUI
 import Observation
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case day, week, projects, inbox, meetings
+    case day, week, projects, inbox, meetings, chat
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -11,6 +11,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .projects: "Projects"
         case .inbox: "Inbox"
         case .meetings: "Meetings"
+        case .chat: "Chat"
         }
     }
     var symbol: String {
@@ -20,6 +21,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .projects: "folder"
         case .inbox: "tray"
         case .meetings: "waveform"
+        case .chat: "bubble.left.and.bubble.right"
         }
     }
     /// Pages tied to a date (previous / next move through time).
