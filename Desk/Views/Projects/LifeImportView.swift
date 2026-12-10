@@ -45,8 +45,7 @@ final class LifeImportController {
         }
         task = Task { [weak self] in
             do {
-                var containers: [any ImportContainer] = []
-                for url in urls { containers.append(try ImportContainers.open(url)) }
+                let containers: [any ImportContainer] = [try ImportContainers.open(urls)]
                 let ledger = ImportLedger.load()
                 let plan = try await importer.run(containers, ledger: ledger, progress: report)
                 self?.step = .review(plan)

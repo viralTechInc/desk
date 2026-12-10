@@ -25,32 +25,32 @@ enum ExportReader {
         let paths = container.visiblePaths
         let jsonPaths = paths.filter { $0.lowercased().hasSuffix(".json") }
 
-        // Claude: conversations.json whose conversations carry chat_messages, with
-        // memories.json and projects.json beside it.
-        var claudeConversationIDs = Set<String>()
-        for path in jsonPaths where fileName(path) == "conversations.json" {
+        // Claude: conversations*.json whose conversations carry chat_messages, with
+        // memories.json and projects.json beside it. Newer exports come as one zip per kind
+        // (conversations-000.zip, projects-000.zip, …), which arrive here combined.
+        for path in jsonPaths where fileName(path).hasPrefix("conversations") {
             guard let array = loadArray(container, path, &result) else { continue }
             if array.first?["chat_messages"] != nil {
-                let items = ClaudeExport.conversations(array)
-                claudeConversationIDs.formUnion(items.map(\.id))
-                result.items += items
+                result.items += ClaudeExport.conversations(array)
                 consumed.insert(path)
             }
         }
-        if !claudeConversationIDs.isEmpty || jsonPaths.contains(where: { fileName($0) == "memories.json" }) {
-            let folder = { (name: String) in jsonPaths.first { fileName($0) == name } }
-            var projectNames: [String: String] = [:]
-            if let path = folder("projects.json"), let array = loadArray(container, path, &result) {
-                let (items, names) = ClaudeExport.projects(array)
-                result.items += items
-                projectNames = names
-                consumed.insert(path)
-            }
-            if let path = folder("memories.json"), let array = loadArray(container, path, &result) {
-                result.items += ClaudeExport.memories(array, projectNames: projectNames)
-                consumed.insert(path)
-            }
-            for name in ["users.json"] { if let p = folder(name) { consumed.insert(p) } }
+        var projectNames: [String: String] = [:]
+        for path in jsonPaths where fileName(path).hasPrefix("projects") {
+            guard let array = loadArray(container, path, &result),
+                  let first = array.first, first["uuid"] != nil, first["mapping"] == nil else { continue }
+            let (items, names) = ClaudeExport.projects(array)
+            result.items += items
+            projectNames.merge(names) { a, _ in a }
+            consumed.insert(path)
+        }
+        for path in jsonPaths where fileName(path).hasPrefix("memories") {
+            guard let array = loadArray(container, path, &result) else { continue }
+            result.items += ClaudeExport.memories(array, projectNames: projectNames)
+            consumed.insert(path)
+        }
+        if consumed.contains(where: { fileName($0).hasPrefix("conversations") || fileName($0).hasPrefix("memories") }) {
+            for p in jsonPaths where fileName(p) == "users.json" { consumed.insert(p) }
         }
 
         // ChatGPT: conversations.json (or conversations-000.json, … in big exports) whose

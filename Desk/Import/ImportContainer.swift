@@ -25,14 +25,69 @@ extension ImportContainer {
 
 }
 
-/// Opens whatever the person chose: a folder, a .zip, or any other single file.
+/// Opens whatever the person chose: folders, .zip files, or any other files.
 enum ImportContainers {
     static func open(_ url: URL) throws -> any ImportContainer {
         var isDirectory: ObjCBool = false
         FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-        if isDirectory.boolValue { return DirectoryContainer(root: url) }
+        if isDirectory.boolValue {
+            // A folder of downloaded export parts: each .zip inside is opened too.
+            let folder = DirectoryContainer(root: url)
+            let zips = folder.visiblePaths.filter { ($0 as NSString).pathExtension.lowercased() == "zip" }
+            guard !zips.isEmpty else { return folder }
+            var parts: [any ImportContainer] = [folder]
+            for zip in zips { parts.append(try ZipContainer(url: url.appendingPathComponent(zip))) }
+            return CombinedContainer(displayName: url.lastPathComponent, parts: parts)
+        }
         if url.pathExtension.lowercased() == "zip" { return try ZipContainer(url: url) }
         return SingleFileContainer(url: url)
+    }
+
+    /// Everything chosen, as one container, so an export split into several zips
+    /// (conversations, projects, memories…) is read as the one export it is.
+    static func open(_ urls: [URL]) throws -> any ImportContainer {
+        let parts = try urls.map { try open($0) }
+        if parts.count == 1, let only = parts.first { return only }
+        return CombinedContainer(displayName: urls.first?.deletingLastPathComponent().lastPathComponent ?? "Import", parts: parts)
+    }
+}
+
+/// Several containers seen as one: each part's paths sit under its own name. Zip files are
+/// left out of the listing, since their contents are parts of their own.
+struct CombinedContainer: ImportContainer {
+    let displayName: String
+    let parts: [any ImportContainer]
+    let paths: [String]
+    private let index: [String: (part: Int, path: String)]
+
+    init(displayName: String, parts: [any ImportContainer]) {
+        self.displayName = displayName
+        self.parts = parts
+        var index: [String: (part: Int, path: String)] = [:]
+        var paths: [String] = []
+        var used = Set<String>()
+        for (i, part) in parts.enumerated() {
+            var prefix = part.displayName
+            var n = 2
+            while !used.insert(prefix).inserted { prefix = "\(part.displayName) \(n)"; n += 1 }
+            for path in part.paths where (path as NSString).pathExtension.lowercased() != "zip" {
+                let combined = prefix + "/" + path
+                index[combined] = (i, path)
+                paths.append(combined)
+            }
+        }
+        self.paths = paths
+        self.index = index
+    }
+
+    func data(at path: String) throws -> Data {
+        guard let entry = index[path] else { throw CocoaError(.fileNoSuchFile) }
+        return try parts[entry.part].data(at: entry.path)
+    }
+
+    func modificationDate(at path: String) -> Date? {
+        guard let entry = index[path] else { return nil }
+        return parts[entry.part].modificationDate(at: entry.path)
     }
 }
 

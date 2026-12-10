@@ -153,6 +153,22 @@ struct LifeImportReadingTests {
         #expect(result.items.first { $0.kind == .image }?.assetPath == "photos/beach.png")
     }
 
+    @Test func readsAnExportSplitIntoSeveralZips() throws {
+        // Newer Claude exports: one zip per kind, downloaded side by side.
+        let parts: [any ImportContainer] = [
+            try ZipContainer(data: Fixtures.storedZip([("conversations.json", Fixtures.data(Fixtures.claudeConversations))]), name: "conversations-000.zip"),
+            try ZipContainer(data: Fixtures.storedZip([("projects.json", Fixtures.data(Fixtures.claudeProjects))]), name: "projects-000.zip"),
+            try ZipContainer(data: Fixtures.storedZip([("memories.json", Fixtures.data(Fixtures.claudeMemories))]), name: "memories-000.zip"),
+        ]
+        let combined = CombinedContainer(displayName: "Claude Export", parts: parts)
+        #expect(combined.paths.contains("projects-000.zip/projects.json"))
+        let items = ExportReader.read(combined).items
+        #expect(items.contains { $0.id == "claude:c1" })
+        #expect(items.contains { $0.kind == .project && $0.title == "Desk app" })
+        // The project memory finds its project's name in the other zip.
+        #expect(items.contains { $0.title == "Claude's memory of Desk app" })
+    }
+
     @Test func readsAStoredZip() throws {
         let zip = Fixtures.storedZip([
             ("conversations.json", Fixtures.data(Fixtures.claudeConversations)),
