@@ -475,6 +475,15 @@ Not reachable this way: calendar events and mail (they are not planner data) and
 transcripts (they never leave the device that recorded them). The code is in `DeskMCP/`; it
 compiles the apps' own `SyncEngine` and records, so it merges exactly as they do.
 
+## The assistant: Claude, ChatGPT or a local model, working on your data
+
+`Desk/Harness/` is a model harness shared by the Mac app, the iPhone app and the `desk-agent`
+command line: one `ModelProvider` interface with Claude (`claude-opus-5-5` by default), OpenAI
+and any OpenAI-compatible server (Ollama, LM Studio, llama.cpp), and an agent loop whose tools
+make folders, write and sort notes, look at images, keep facts about you in
+`Memory/About me.md`, and file things into Projects. Deleting asks first and only moves to a
+trash folder. See [docs/harness.md](docs/harness.md).
+
 ## Desk for iPhone
 
 `DeskiOS.xcodeproj` is a separate iPhone app (iOS 17+, light and dark) beside the Mac one: open it

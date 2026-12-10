@@ -3,6 +3,14 @@
 <plist version="1.0">
 <dict>
 	<!-- Everything else is generated from the target's INFOPLIST_KEY_* build settings. -->
+	<!-- Assistant: reach a local model (Ollama, LM Studio) on a Mac on the same network. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Desk can use an AI model running on a computer on your network, such as Ollama on your Mac.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
