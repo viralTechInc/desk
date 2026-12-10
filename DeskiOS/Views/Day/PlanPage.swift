@@ -204,7 +204,8 @@ struct PlanPage: View {
 }
 
 /// The round task checkbox: an outline when open, filled blue with the design's check when done.
-private struct Checkbox: View {
+/// Shared by the day's brain dump and a project's task list.
+struct Checkbox: View {
     let isOn: Bool
 
     var body: some View {

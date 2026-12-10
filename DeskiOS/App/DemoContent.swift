@@ -21,6 +21,7 @@ enum DemoContent {
         store.insert(mine(today: today, calendar: calendar, now: real))
         try store.context.save()
         store.afterBulkChange()
+        seedProjects(store)
 
         let davina = PartnerSnapshot(id: "demo-davina", name: "Davina", updatedAt: real,
                                      document: partner(today: today, calendar: calendar, now: real))
@@ -52,6 +53,21 @@ enum DemoContent {
     }
 
     private static func h(_ hour: Int, _ minute: Int = 0) -> Int { hour * 60 + minute }
+
+    /// A folder and a few projects, so the Projects tab has something to show.
+    @MainActor
+    private static func seedProjects(_ store: PlannerStore) {
+        if let launch = store.createProject(title: "Launch the iPhone app") {
+            store.setProjectTasks([TaskItem(text: "TestFlight build"), TaskItem(text: "App Store screenshots"),
+                                   TaskItem(text: "Write the release notes")], for: launch.id)
+            store.setProjectNotes("Keep it calm. One planner on the Mac and the iPhone.", for: launch.id)
+        }
+        guard let home = store.createFolder(named: "Home") else { return }
+        if let kitchen = store.createProject(title: "Kitchen shelves", in: home.id) {
+            store.setProjectTasks([TaskItem(text: "Measure the wall"), TaskItem(text: "Order the brackets")], for: kitchen.id)
+        }
+        store.createProject(title: "Summer trip", in: home.id)
+    }
 
     private static func block(_ date: LocalDate, _ title: String, _ start: Int, _ end: Int, _ category: BlockCategory,
                               now: Date) -> BlockRecord {

@@ -3,9 +3,32 @@ import SwiftData
 import Observation
 import UIKit
 
-/// The two pages of the floating tab bar.
+/// The pages of the floating tab bar, in bar order. A new page is one more case here, its
+/// title and icon below, and its screen in `RootScreen`; the bar sizes itself to the count.
 enum AppTab: Hashable, CaseIterable {
-    case day, month
+    case day, month, projects
+
+    var title: String {
+        switch self {
+        case .day: "Day"
+        case .month: "Month"
+        case .projects: "Projects"
+        }
+    }
+
+    /// The design's own icons where it has one; otherwise an SF Symbol.
+    var icon: TabIcon {
+        switch self {
+        case .day: .asset("icon/sun")
+        case .month: .asset("icon/cal")
+        case .projects: .symbol("folder")
+        }
+    }
+}
+
+enum TabIcon: Hashable {
+    case asset(String)
+    case symbol(String)
 }
 
 /// The two halves of a day: the notebook and the timeline.
@@ -59,6 +82,8 @@ final class AppModel {
     var showsCalendars = false
     /// The calendar event whose details are open.
     var shownEvent: ExternalEvent?
+    /// The project open on the Projects tab; nil shows the list of projects and folders.
+    var openProjectID: UUID?
 
     private(set) var now: Date
     @ObservationIgnored private let clock: @Sendable () -> Date
@@ -274,6 +299,29 @@ final class AppModel {
         selectedDate = date
         month = date
         tab = .day
+    }
+
+    // MARK: Projects
+
+    /// Projects are always the owner's own (a partner's shared file never carries them), so
+    /// this tab ignores whose desk the switcher is on.
+    func openProject(_ id: UUID) {
+        store.flush()
+        openProjectID = id
+        tab = .projects
+    }
+
+    func closeProject() {
+        store.flush()
+        openProjectID = nil
+    }
+
+    /// Makes a project (inside `folderID`, or at the top level) and opens it.
+    @discardableResult
+    func newProject(in folderID: UUID? = nil) -> UUID? {
+        guard let record = store.createProject(in: folderID) else { return nil }
+        openProject(record.id)
+        return record.id
     }
 
     // MARK: Blocks
