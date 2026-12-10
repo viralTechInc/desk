@@ -141,6 +141,17 @@ References folder (`references/image.jpg`, `references/weekly-plan.pdf`) was **n
 - The scheme's test action now sets `DESK_SCRATCH_STORE=unit-tests`, so the unit-test host no longer
   opens the real planner store.
 
+## Projects on the iPhone — 2026-12-10
+- Third tab `AppTab.projects`; `AppTab` now carries `title` and `icon` (`TabIcon.asset` for the
+  design's SVGs, `.symbol` for SF Symbols) and `FloatingTabBar` iterates `allCases`
+  (width = 100 pt per tab + 10). New pages plug in as one case + one `RootScreen` branch.
+- `DeskiOS/Views/Projects/`: `ProjectsScreen` (list ⇄ page, driven by `AppModel.openProjectID`;
+  falls back to the list when the open project disappears after a sync) and `ProjectPage`
+  (title, tasks, notes over `ProjectEditor`). Uses the shared store's project API unchanged;
+  folder collapse state in `@AppStorage("projects.collapsedFolders")` like the Mac.
+- `AppModel.openProject/closeProject/newProject(in:)`. `Checkbox` from `PlanPage` is now internal.
+- Demo (`DESK_DEMO`) seeds one loose project and a "Home" folder with two.
+
 ## Task lists + pencil over elapsed time — 2026-11-03
 - `TaskItem` (`Desk/Domain/TaskItem.swift`): id/text/isDone/doneAt. Stored as JSON in a new optional
   `tasksRaw` column on `DailyPage` and `WeeklyPage` (lightweight migration, like `brainDumpRaw`); records

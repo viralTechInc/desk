@@ -171,17 +171,19 @@ struct ModeSwitch: View {
     }
 }
 
-/// The floating Day | Month bar. A custom pill, as designed, instead of the system tab bar.
+/// The floating tab bar (Day | Month | Projects). A custom pill, as designed, instead of the
+/// system tab bar. It lists every `AppTab` and grows by 100 points a page.
 struct FloatingTabBar: View {
     @Binding var selection: AppTab
 
     var body: some View {
         HStack(spacing: 4) {
-            item(.day, icon: "icon/sun", title: "Day")
-            item(.month, icon: "icon/cal", title: "Month")
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                item(tab)
+            }
         }
         .padding(5)
-        .frame(width: 200, height: 60)
+        .frame(width: CGFloat(AppTab.allCases.count) * 100 + 10, height: 60)
         .background(DeskTheme.bgElevated, in: Capsule())
         .overlay(Capsule().strokeBorder(DeskTheme.borderStrong, lineWidth: 1))
         .shadow(color: DeskTheme.shadow, radius: 6, y: 8)
@@ -189,17 +191,19 @@ struct FloatingTabBar: View {
         .accessibilityAddTraits(.isTabBar)
     }
 
-    private func item(_ tab: AppTab, icon: String, title: String) -> some View {
+    private func item(_ tab: AppTab) -> some View {
         let isOn = tab == selection
         return Button {
             selection = tab
         } label: {
             HStack(spacing: 6) {
-                Image(icon)
+                icon(tab.icon)
                     .foregroundStyle(isOn ? DeskTheme.accentBlue : DeskTheme.textSecondary)
-                Text(title)
+                Text(tab.title)
                     .font(DeskFont.tab.weight(isOn ? .semibold : .medium))
                     .foregroundStyle(isOn ? DeskTheme.textPrimary : DeskTheme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(isOn ? DeskTheme.bgSelected : .clear, in: Capsule())
@@ -207,6 +211,18 @@ struct FloatingTabBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func icon(_ icon: TabIcon) -> some View {
+        switch icon {
+        case .asset(let name):
+            Image(name)
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 18, height: 18)
+        }
     }
 }
 

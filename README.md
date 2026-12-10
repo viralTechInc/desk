@@ -30,6 +30,7 @@ organize life; a daily notebook to organize the mind.
 - **Day** — *Plan* (top priorities, what's up next, tasks and free writing) and *Schedule* (the
   day's hours; touch and hold, then drag, to block out time).
 - **Month** — a dot per block; tap a day to open it.
+- **Projects** — the Mac's projects and folders: a title, a task list and notes per project.
 - **Your calendars** — the events from the calendars on your iPhone, outlined beside your blocks.
 - **Partner view** — read the desk someone shares with you from their Mac.
 
@@ -494,6 +495,15 @@ see [Get it running](#get-it-running).
 - **Day** has two halves: *Plan* (top priorities, what's up next, the brain dump's tasks and free
   writing) and *Schedule* (the day's hours; touch and hold the grid, then drag, to block out time,
   or use the + button; tap a block to edit it). **Month** shows a dot per block and opens a day.
+- **Projects** lists top-level projects, then each folder with its projects (tap a folder's name
+  to fold it). Tap a project for its page: title, tasks and notes, all editable. The + at the top
+  makes a project or a folder; the + on a folder makes a project inside it. Touch and hold a
+  project to move it to another folder or delete it, and a folder to rename or delete it
+  (its projects move to the top of the list). With *Sync my devices* on these are the same
+  projects as on the Mac. They are never shown to a partner.
+- **Adding a page to the iPhone app**: one more case in `AppTab` (`DeskiOS/App/AppModel.swift`)
+  with its title and icon, and its screen in the `switch` in `RootScreen`. The tab bar lists
+  every case and widens to fit.
 - **Calendars**: on *Schedule*, tap **Show my calendar here** and allow full access (Desk only
   reads). Events from the calendars set up on the iPhone then appear outlined in the day's hours
   and in *Up next*, all-day events sit on a line above the hours, and Month shows a ring per
