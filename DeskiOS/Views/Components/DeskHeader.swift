@@ -172,9 +172,15 @@ struct ModeSwitch: View {
 }
 
 /// The floating tab bar (Day | Month | Projects). A custom pill, as designed, instead of the
-/// system tab bar. It lists every `AppTab` and grows by 100 points a page.
+/// system tab bar. It lists every `AppTab` and grows by about 100 points a page.
 struct FloatingTabBar: View {
     @Binding var selection: AppTab
+
+    /// 100 points a page up to three; narrower beyond, so four still fit a 402-point screen.
+    static var width: CGFloat {
+        let count = CGFloat(AppTab.allCases.count)
+        return count * (count > 3 ? 92 : 100) + 10
+    }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -183,7 +189,7 @@ struct FloatingTabBar: View {
             }
         }
         .padding(5)
-        .frame(width: CGFloat(AppTab.allCases.count) * 100 + 10, height: 60)
+        .frame(width: Self.width, height: 60)
         .background(DeskTheme.bgElevated, in: Capsule())
         .overlay(Capsule().strokeBorder(DeskTheme.borderStrong, lineWidth: 1))
         .shadow(color: DeskTheme.shadow, radius: 6, y: 8)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The whole app: one page (Day, Month or Projects) under a floating tab bar, with the bottom of the
+/// The whole app: one page (Day, Month, Projects or Assistant) under a floating tab bar, with the bottom of the
 /// page fading out behind it.
 struct RootScreen: View {
     @Environment(AppModel.self) private var model
@@ -14,6 +14,9 @@ struct RootScreen: View {
             case .day: DayScreen()
             case .month: MonthScreen()
             case .projects: ProjectsScreen()
+            case .assistant:
+                AssistantView(model: model.assistant)
+                    .safeAreaPadding(.bottom, 96)   // clear of the floating tab bar
             }
         }
         .overlay(alignment: .bottom) {
