@@ -33,6 +33,17 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<!-- Tailscale MagicDNS names (mac-mini.tailnet-name.ts.net): traffic is already encrypted by Tailscale. -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ts.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Desk shows events from your Mac's calendars (Google, iCloud, Exchange…) next to your time blocks. It only reads them and never changes them.</string>

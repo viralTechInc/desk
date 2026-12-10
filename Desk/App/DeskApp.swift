@@ -15,6 +15,7 @@ final class AppModel {
     let feed: ScheduleFeed
     let mail: MailStore
     let voice: VoiceController
+    let assistant: AssistantModel
     let startupError: String?
 
     init() {
@@ -81,6 +82,7 @@ final class AppModel {
         self.mail = Self.liveMailStore()
         #endif
         self.voice = VoiceController(store: store, settings: settings, appState: appState, calendarService: calendarService)
+        self.assistant = AssistantModel(store: store)
         self.startupError = startupError
         // Filings into projects that were deleted are dropped on the next mail sync.
         mail.projectIDs = { [store] in
@@ -193,6 +195,14 @@ struct DeskApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands { DeskCommands(model: model) }
+
+        // The assistant: Claude, ChatGPT or a local model, working on the library and Projects.
+        Window("Assistant", id: "assistant") {
+            AssistantView(model: model.assistant)
+                .frame(minWidth: 420, minHeight: 480)
+        }
+        .defaultSize(width: 560, height: 720)
+        .keyboardShortcut("a", modifiers: [.command, .shift])
 
         Settings {
             SettingsView()

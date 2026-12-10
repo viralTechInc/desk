@@ -57,6 +57,29 @@ text to send at once (`contextCharacters`), and whether it reads images and uses
 A model without tool support still chats; it just can't change anything. Set `supportsTools` or
 `supportsImages` to false in its `ProviderConfig` if the server rejects them.
 
+## The Assistant window
+
+On the Mac: **Window → Assistant** (⇧⌘A). The same screen (`Desk/Assistant/AssistantView.swift`)
+is built into the iPhone app for its Assistant tab. The gear opens the models list: add Claude,
+ChatGPT, Ollama, LM Studio or a custom server; type the server address, the model and the key
+(kept in the Keychain), and **Check connection** lists the models the server has. The label next
+to the model picker says whether messages stay on your devices or go to a cloud provider.
+
+### Your own model on another computer (Tailscale)
+
+1. On the computer with the model (e.g. the Mac mini), make Ollama listen beyond localhost:
+   `launchctl setenv OLLAMA_HOST 0.0.0.0` then quit and reopen the Ollama app (or run
+   `OLLAMA_HOST=0.0.0.0 ollama serve`). Pull a model that reads images and uses tools:
+   `ollama pull qwen3-vl`.
+2. Both devices on Tailscale. Find the Mac mini's address with `tailscale ip -4` (a 100.x address)
+   or use its MagicDNS name.
+3. In the Assistant's settings, add **Ollama** with server `http://100.x.y.z:11434/v1` (or
+   `http://mac-mini:11434/v1`), Check connection, pick the model, Save.
+
+LM Studio: turn on **Serve on Local Network** in its Developer tab and use port 1234.
+Plain `http://` is allowed for local-network names, IP addresses and `*.ts.net`; Tailscale encrypts
+the traffic itself.
+
 ## desk-agent
 
 The assistant in a terminal, on a library folder, with any provider:

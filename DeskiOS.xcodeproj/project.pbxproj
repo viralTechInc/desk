@@ -50,6 +50,11 @@
 			path = Harness;
 			sourceTree = "<group>";
 		};
+		D05C00000000000000000C06 /* Assistant */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Assistant;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -88,6 +93,7 @@
 				D05C00000000000000000C03 /* Persistence */,
 				D05C00000000000000000C04 /* Calendar */,
 				D05C00000000000000000C05 /* Harness */,
+				D05C00000000000000000C06 /* Assistant */,
 			);
 			name = "Shared with the Mac app";
 			path = Desk;
@@ -114,6 +120,7 @@
 				D05C00000000000000000C03 /* Persistence */,
 				D05C00000000000000000C04 /* Calendar */,
 				D05C00000000000000000C05 /* Harness */,
+				D05C00000000000000000C06 /* Assistant */,
 			);
 			name = DeskiOS;
 			packageProductDependencies = (
