@@ -434,6 +434,31 @@ The engine is `Desk/Persistence/SyncEngine.swift` (pure values) and the folder w
 This is new. It is covered by unit tests and a scripted run through a local folder; see
 [Known limitations](#known-limitations) for what has not been proven yet.
 
+## Importing your life: Claude, ChatGPT, notes and pictures
+
+In Projects, the **Import** button (the arrow above the sidebar) brings in:
+
+- your **Claude** export (Settings → Privacy → Export data): every conversation, your Claude
+  projects with their instructions and documents, and what Claude remembers about you;
+- your **ChatGPT** export (Settings → Data controls → Export data): every conversation (the
+  branch you were looking at, not the edits you abandoned), your custom instructions, and the
+  pictures you uploaded;
+- folders of **notes** (.md, .txt, .html) and **pictures**.
+
+Choose the .zip each company emails you as it is, or any folder. Desk then removes duplicates
+(the same chat in two exports, the same note twice, texts that differ by a sentence), condenses
+each item (a title, a short summary, the points worth keeping, what it says about you), writes
+an **About me** page from every memory and fact it found, and sorts everything into folders of
+projects (a folder per area of your life, a page per topic, each page a dated digest). You see
+the folders before anything is added; **Add to Projects** is one undoable step, and pages that
+already exist get the new notes at the bottom. Importing the same export again adds only what is
+new or changed.
+
+With a Claude key in Settings → AI, Claude writes the summaries and picks the folders, and your
+conversations are sent to Anthropic to do it. Without one, everything happens on the Mac: key
+sentences are picked out of the text and folders follow where things came from and their most
+common words. Pictures are copied into Desk's own Imported folder (Application Support).
+
 ## Letting an AI assistant use your planner
 
 `desk-mcp` is a small command-line tool that gives an AI assistant (Claude, or any client

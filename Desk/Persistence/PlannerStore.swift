@@ -492,6 +492,63 @@ final class PlannerStore {
         }
     }
 
+    /// Adds what a life-data import planned, as one undoable step. A folder whose name is
+    /// already in the sidebar is reused, and a project whose title is already in that folder
+    /// gets the new notes added below its own, so importing again never doubles a page.
+    @discardableResult
+    func applyLifeImport(_ planned: [PlannedFolder]) -> (folders: Int, projects: Int) {
+        func key(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let folders = fetch(FetchDescriptor<ProjectFolder>())
+        let projects = allProjects()
+        var existingFolder: [String: ProjectFolder] = [:]
+        for f in folders where existingFolder[key(f.name)] == nil { existingFolder[key(f.name)] = f }
+        var touchedProjects = Set<UUID>()
+        for folder in planned {
+            guard let f = existingFolder[key(folder.name)] else { continue }
+            let titles = Set(folder.projects.map { key($0.title) })
+            for p in projects where p.folderID == f.id && titles.contains(key(p.title)) { touchedProjects.insert(p.id) }
+        }
+        var counts = (folders: 0, projects: 0)
+        guard !planned.isEmpty else { return counts }
+        projectTransaction("Import", folders: Set(existingFolder.values.map(\.id)), projects: touchedProjects) {
+            var createdFolders = Set<UUID>()
+            var createdProjects = Set<UUID>()
+            var folderOrder = (folders.map(\.sortOrder).max() ?? -1) + 1
+            for plan in planned where !plan.projects.isEmpty {
+                let folder: ProjectFolder
+                if let f = existingFolder[key(plan.name)] {
+                    folder = f
+                } else {
+                    let name = plan.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    folder = ProjectFolder(name: name.isEmpty ? "Imported" : name, sortOrder: folderOrder, now: now())
+                    folderOrder += 1
+                    context.insert(folder)
+                    existingFolder[key(plan.name)] = folder
+                    createdFolders.insert(folder.id)
+                    counts.folders += 1
+                }
+                let inside = projects.filter { $0.folderID == folder.id }
+                var order = (inside.map(\.sortOrder).max() ?? -1) + 1
+                for project in plan.projects {
+                    if let match = inside.first(where: { key($0.title) == key(project.title) }) {
+                        let joiner = match.notes.isEmpty ? "" : "\n\n———\n\n"
+                        match.notes += joiner + project.notes
+                        match.updatedAt = now()
+                    } else {
+                        let p = Project(folderID: folder.id, title: project.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                        notes: project.notes, sortOrder: order, now: now())
+                        order += 1
+                        context.insert(p)
+                        createdProjects.insert(p.id)
+                        counts.projects += 1
+                    }
+                }
+            }
+            return (createdFolders, createdProjects)
+        }
+        return counts
+    }
+
     private func allProjects() -> [Project] {
         fetch(FetchDescriptor<Project>(sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]))
     }
