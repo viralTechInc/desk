@@ -169,6 +169,31 @@ struct LifeImportReadingTests {
         #expect(items.contains { $0.title == "Claude's memory of Desk app" })
     }
 
+    @Test func readsTheNewerClaudeExportLayout() throws {
+        // December 2026: a file per project, per memory set and per design chat, plus the
+        // shared project chats, all recognized by shape rather than by name.
+        let container = MemoryContainer(files: [
+            "projects-000.zip/projects/p1.json": Fixtures.data(#"{"uuid": "p1", "name": "Desk app", "description": "A planner.", "prompt_template": "", "docs": []}"#),
+            "memories-000.zip/memories/m1.json": Fixtures.data(#"{"conversations_memory": "Lives in Montreal.", "project_memories": {"p1": "Ship the iPhone app."}, "memory_files": [{"path": "/memories/running.md", "content": "Marathon in September.", "updated_at": "2026-11-01T00:00:00Z"}], "account_uuid": "a"}"#),
+            "design_chats-000.zip/design_chats/d1.json": Fixtures.data(#"{"uuid": "d1", "title": "Landing page", "project": {"uuid": "x", "name": "Site"}, "messages": [{"uuid": "1", "role": "user", "content": {"role": "user", "content": "Make it calm."}}, {"uuid": "2", "role": "assistant", "content": {"role": "assistant", "content": "Here is a calm layout."}}]}"#),
+            "claude_code_cloud-000.zip/claude_code_cloud/channels/channels.json": Fixtures.data(#"{"claude_code_cloud": [{"channel_id": "c1", "content": {"name": "desk"}}]}"#),
+            "claude_code_cloud-000.zip/claude_code_cloud/channels/messages.json": Fixtures.data(#"{"claude_code_cloud": [{"message_id": "2", "channel_id": "c1", "author_agent_id": "ag", "text": "Done.", "created_at": "2026-12-10T10:01:00Z"}, {"message_id": "1", "channel_id": "c1", "author_account_uuid": "u", "text": "Build the iPhone app", "created_at": "2026-12-10T10:00:00Z"}]}"#),
+            "claude_code_cloud-000.zip/claude_code_cloud/channel_session_transcripts.json": Fixtures.data(#"{"claude_code_cloud": [{"session_id": "s", "role": "assistant", "content": []}]}"#),
+            "light_metadata-000.zip/users.json": Fixtures.data(#"[{"uuid": "a", "full_name": "L", "email_address": "x"}]"#),
+            "light_metadata-000.zip/login_history.json": Fixtures.data(#"[{"ip": "1.2.3.4"}]"#),
+        ])
+        let items = ExportReader.read(container).items
+        #expect(items.contains { $0.kind == .project && $0.title == "Desk app" })
+        #expect(items.contains { $0.title == "Claude's memory of Desk app" && $0.body == "Ship the iPhone app." })
+        #expect(items.contains { $0.title == "Claude memory: running" && $0.body == "Marathon in September." })
+        let design = try #require(items.first { $0.id == "claude-design:d1" })
+        #expect(design.title == "Landing page" && design.turns.map(\.speaker) == [.me, .assistant])
+        let channel = try #require(items.first { $0.id == "claude-channel:c1" })
+        #expect(channel.title == "desk")
+        #expect(channel.turns.map(\.text) == ["Build the iPhone app", "Done."])
+        #expect(!items.contains { $0.body.contains("1.2.3.4") })
+    }
+
     @Test func readsAStoredZip() throws {
         let zip = Fixtures.storedZip([
             ("conversations.json", Fixtures.data(Fixtures.claudeConversations)),

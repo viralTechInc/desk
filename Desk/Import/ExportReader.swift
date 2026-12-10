@@ -25,50 +25,54 @@ enum ExportReader {
         let paths = container.visiblePaths
         let jsonPaths = paths.filter { $0.lowercased().hasSuffix(".json") }
 
-        // Claude: conversations*.json whose conversations carry chat_messages, with
-        // memories.json and projects.json beside it. Newer exports come as one zip per kind
-        // (conversations-000.zip, projects-000.zip, …), which arrive here combined.
-        for path in jsonPaths where fileName(path).hasPrefix("conversations") {
-            guard let array = loadArray(container, path, &result) else { continue }
-            if array.first?["chat_messages"] != nil {
-                result.items += ClaudeExport.conversations(array)
-                consumed.insert(path)
-            }
-        }
-        var projectNames: [String: String] = [:]
-        for path in jsonPaths where fileName(path).hasPrefix("projects") {
-            guard let array = loadArray(container, path, &result),
-                  let first = array.first, first["uuid"] != nil, first["mapping"] == nil else { continue }
-            let (items, names) = ClaudeExport.projects(array)
-            result.items += items
-            projectNames.merge(names) { a, _ in a }
-            consumed.insert(path)
-        }
-        for path in jsonPaths where fileName(path).hasPrefix("memories") {
-            guard let array = loadArray(container, path, &result) else { continue }
-            result.items += ClaudeExport.memories(array, projectNames: projectNames)
-            consumed.insert(path)
-        }
-        if consumed.contains(where: { fileName($0).hasPrefix("conversations") || fileName($0).hasPrefix("memories") }) {
-            for p in jsonPaths where fileName(p) == "users.json" { consumed.insert(p) }
-        }
-
-        // ChatGPT: conversations.json (or conversations-000.json, … in big exports) whose
-        // conversations carry a message tree under "mapping".
+        // JSON is recognized by its shape, not its name: exports name and split their files
+        // differently over time (Claude's newer export is one zip per kind, with a file per
+        // project, per memory and per design chat). Each file is read once; the small ones
+        // that need names from elsewhere (memories, team chats) wait until the end.
         let imageIndex = ChatGPTExport.imageIndex(paths.filter { imageExtensions.contains(ext($0)) })
         var referencedImages = Set<String>()
-        for path in jsonPaths where fileName(path).hasPrefix("conversations") && !consumed.contains(path) {
-            guard let array = loadArray(container, path, &result), array.first?["mapping"] != nil else { continue }
-            let (items, used) = ChatGPTExport.conversations(array, images: imageIndex)
-            result.items += items
-            referencedImages.formUnion(used)
+        var projectNames: [String: String] = [:]
+        var pendingMemories: [[String: Any]] = []
+        var cloud = ClaudeCloudExport()
+        for path in jsonPaths {
+            let name = fileName(path)
+            // Account details and sign-in history: personal, and nothing to condense.
+            if ["users.json", "user.json", "login_history.json", "message_feedback.json",
+                "shared_conversations.json", "model_comparisons.json"].contains(name) {
+                consumed.insert(path)
+                continue
+            }
+            guard let json = loadJSON(container, path, &result) else { continue }
+            if let object = json as? [String: Any], let list = object["claude_code_cloud"] as? [[String: Any]] {
+                cloud.add(list, file: name)
+                consumed.insert(path)
+                continue
+            }
+            let array: [[String: Any]]
+            if let a = json as? [[String: Any]] { array = a } else if let o = json as? [String: Any] { array = [o] } else { continue }
+            guard let first = array.first else { continue }
+            if first["chat_messages"] != nil {
+                result.items += ClaudeExport.conversations(array)
+            } else if first["mapping"] != nil {
+                let (items, used) = ChatGPTExport.conversations(array, images: imageIndex)
+                result.items += items
+                referencedImages.formUnion(used)
+            } else if first["conversations_memory"] != nil || first["project_memories"] != nil || first["memory_files"] != nil {
+                pendingMemories += array
+            } else if first["uuid"] != nil, first["prompt_template"] != nil || first["docs"] != nil {
+                let (items, names) = ClaudeExport.projects(array)
+                result.items += items
+                projectNames.merge(names) { a, _ in a }
+            } else if first["uuid"] != nil, let messages = first["messages"] as? [[String: Any]],
+                      messages.first.map({ $0["content"] is [String: Any] }) ?? true {
+                result.items += ClaudeExport.designChats(array)
+            } else {
+                continue
+            }
             consumed.insert(path)
         }
-        if consumed.contains(where: { fileName($0).hasPrefix("conversations") }) {
-            for name in ["user.json", "message_feedback.json", "shared_conversations.json", "model_comparisons.json"] {
-                if let p = jsonPaths.first(where: { fileName($0) == name }) { consumed.insert(p) }
-            }
-        }
+        result.items += ClaudeExport.memories(pendingMemories, projectNames: projectNames)
+        result.items += cloud.items()
 
         // Everything else: notes and pictures. The export's own chat.html is a copy of the
         // conversations, so it is skipped once they were read.
@@ -118,13 +122,9 @@ enum ExportReader {
         return titleFromFileName(path)
     }
 
-    static func loadArray(_ container: any ImportContainer, _ path: String, _ result: inout ImportReadResult) -> [[String: Any]]? {
+    static func loadJSON(_ container: any ImportContainer, _ path: String, _ result: inout ImportReadResult) -> Any? {
         do {
-            let data = try container.data(at: path)
-            let json = try JSONSerialization.jsonObject(with: data)
-            if let array = json as? [[String: Any]] { return array }
-            if let object = json as? [String: Any] { return [object] }
-            return nil
+            return try JSONSerialization.jsonObject(with: container.data(at: path))
         } catch {
             result.warnings.append("Couldn't read \(path): \(error.localizedDescription)")
             return nil
@@ -230,6 +230,88 @@ enum ClaudeExport {
                 items.append(ImportedItem(id: "claude-memory:\(uuid)", source: .claude, kind: .memory,
                                           title: "Claude's memory of \(name)", body: text))
             }
+            // Memory files Claude kept: one item each, titled by their path.
+            for file in entry["memory_files"] as? [[String: Any]] ?? [] {
+                guard let path = file["path"] as? String, let content = file["content"] as? String,
+                      !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                items.append(ImportedItem(id: "claude-memory-file:\(path)", source: .claude, kind: .memory,
+                                          title: "Claude memory: " + ExportReader.titleFromFileName(path),
+                                          date: ExportReader.date(file["updated_at"]), body: content))
+            }
+        }
+        return items
+    }
+}
+
+extension ClaudeExport {
+    /// Claude Design chats: an object per chat, each message's text in content.content.
+    static func designChats(_ array: [[String: Any]]) -> [ImportedItem] {
+        array.compactMap { chat -> ImportedItem? in
+            guard let uuid = chat["uuid"] as? String else { return nil }
+            var turns: [ImportedTurn] = []
+            for message in chat["messages"] as? [[String: Any]] ?? [] {
+                let inner = message["content"] as? [String: Any]
+                let text = (inner?["content"] as? String) ?? (message["content"] as? String) ?? (message["text"] as? String) ?? ""
+                let role = (message["role"] as? String) ?? (inner?["role"] as? String) ?? ""
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                turns.append(ImportedTurn(speaker: role == "user" || role == "human" ? .me : .assistant, text: trimmed))
+            }
+            let rawTitle = (chat["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var title = !rawTitle.isEmpty ? rawTitle : turns.first.map { TextTools.clip($0.text, 60) } ?? "Design chat"
+            if let project = (chat["project"] as? [String: Any])?["name"] as? String, !project.isEmpty, rawTitle.isEmpty {
+                title = project
+            }
+            return ImportedItem(id: "claude-design:\(uuid)", source: .claude, kind: .conversation, title: title,
+                                date: ExportReader.date(chat["created_at"]), turns: turns)
+        }
+    }
+}
+
+/// Claude's shared project chats ("claude_code_cloud" files): channel messages become one
+/// conversation per channel, channel memory files become memories. Session transcripts,
+/// agents and file listings are left out (tool calls and metadata, not your words).
+struct ClaudeCloudExport {
+    private var channelNames: [String: String] = [:]
+    private var messages: [[String: Any]] = []
+    private var memoryFiles: [[String: Any]] = []
+
+    mutating func add(_ list: [[String: Any]], file: String) {
+        switch file {
+        case "channels.json":
+            for channel in list {
+                guard let id = channel["channel_id"] as? String else { continue }
+                channelNames[id] = (channel["content"] as? [String: Any])?["name"] as? String
+            }
+        case "messages.json": messages += list
+        case "channel_memory_files.json": memoryFiles += list
+        default: break
+        }
+    }
+
+    func items() -> [ImportedItem] {
+        var items: [ImportedItem] = []
+        var byChannel: [String: [[String: Any]]] = [:]
+        for m in messages { byChannel[m["channel_id"] as? String ?? "", default: []].append(m) }
+        for (channel, list) in byChannel {
+            let sorted = list.sorted { (($0["created_at"] as? String) ?? "") < (($1["created_at"] as? String) ?? "") }
+            let turns = sorted.compactMap { m -> ImportedTurn? in
+                guard let text = (m["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+                return ImportedTurn(speaker: m["author_agent_id"] is String ? .assistant : .me, text: text)
+            }
+            guard !turns.isEmpty else { continue }
+            let name = channelNames[channel].flatMap { $0.isEmpty ? nil : $0 } ?? "Project chat"
+            items.append(ImportedItem(id: "claude-channel:\(channel)", source: .claude, kind: .conversation,
+                                      title: name, date: ExportReader.date(sorted.first?["created_at"]), turns: turns))
+        }
+        for file in memoryFiles {
+            guard let content = file["content"] as? String, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let path = file["path"] as? String ?? "memory"
+            let channel = (file["channel"] as? String).flatMap { channelNames[$0] } ?? ""
+            items.append(ImportedItem(id: "claude-channel-memory:\(file["channel"] as? String ?? ""):\(path)", source: .claude,
+                                      kind: .memory,
+                                      title: "Project memory: " + (channel.isEmpty ? "" : channel + " · ") + ExportReader.titleFromFileName(path),
+                                      date: ExportReader.date(file["updated_at"]), body: content))
         }
         return items
     }
