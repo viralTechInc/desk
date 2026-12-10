@@ -51,7 +51,7 @@ struct AnthropicProviderTests {
 
     @Test func requestUsesAdaptiveThinkingFallbacksAndClientTools() throws {
         let request = ModelRequest(system: "sys", messages: [.user("hi")],
-                                   tools: [ToolSpec(name: "t", description: "d", inputSchema: Schema.object([]))], maxTokens: 1000, effort: .high)
+                                   tools: [ToolSpec(name: "t", description: "d", inputSchema: ToolSchema.object([]))], maxTokens: 1000, effort: .high)
         let urlRequest = try provider.urlRequest(for: request)
         #expect(urlRequest.url?.absoluteString == "https://api.anthropic.com/v1/messages")
         #expect(urlRequest.value(forHTTPHeaderField: "x-api-key") == "sk-ant-test")

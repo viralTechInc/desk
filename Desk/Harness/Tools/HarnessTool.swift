@@ -85,7 +85,7 @@ public struct FunctionTool: HarnessTool {
 }
 
 /// Small helpers for writing JSON Schemas by hand.
-public enum Schema {
+public enum ToolSchema {
     public struct Property: Sendable {
         public var name: String
         public var schema: JSONValue

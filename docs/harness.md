@@ -16,7 +16,7 @@ compile the same code.
 | `Providers/OpenAICompatibleProvider.swift` | Anything that speaks Chat Completions: OpenAI, Ollama, LM Studio, llama.cpp, vLLM, OpenRouter. |
 | `Providers/ProviderConfig.swift` | A saved choice of model (`ProviderConfig`, Codable; its key stays in the Keychain) and `ProviderFactory.make(config, apiKey:)`. |
 | `Providers/ScriptedProvider.swift` | Plays back canned replies: tests, previews, demo mode. |
-| `Tools/HarnessTool.swift` | `protocol HarnessTool`, `FunctionTool` (a tool from a closure), `ToolEffect` (read / write / destructive), `Schema` helpers. |
+| `Tools/HarnessTool.swift` | `protocol HarnessTool`, `FunctionTool` (a tool from a closure), `ToolEffect` (read / write / destructive), `ToolSchema` helpers. |
 | `Tools/LibraryTools.swift` | The library: a plain folder (`Documents/Desk Library`) with `Inbox/` for imports and `Memory/About me.md`. Tools: list, read, search, view image, create folder, write note, move, remember, delete (to `.trash`). Paths cannot leave the folder. |
 | `AgentSession.swift` | The loop: ask the model, run the tools it calls, return results, repeat until it answers. Asks before destructive tools (or all writes, or offers read-only tools only). |
 | `Planner/ProjectTools.swift` | Tools over Desk's Projects through `PlannerStore` (app only): overview, read, create folder, create project, add notes, add tasks, move. Changes sync and undo like any edit. |

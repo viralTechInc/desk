@@ -38,7 +38,7 @@ enum ProjectTools {
     static func overview(_ store: PlannerStore) -> FunctionTool {
         FunctionTool(name: "projects_overview",
                      description: "List Desk's project folders and the projects in each (id, title, open tasks, how long the notes are).",
-                     effect: .read, schema: Schema.object([])) { _ in
+                     effect: .read, schema: ToolSchema.object([])) { _ in
             await MainActor.run { () -> ToolOutput in
                 var folders: [JSONValue] = store.folderRecords().map { f in
                     ["id": .string(f.id.uuidString), "name": .string(f.name), "projects": .array(store.projectRecords(in: f.id).map(summary))]
@@ -53,7 +53,7 @@ enum ProjectTools {
         FunctionTool(name: "projects_read",
                      description: "Read one project: its notes and tasks.",
                      effect: .read,
-                     schema: Schema.object([.string("project", "The project's id or exact title.", required: true)])) { args in
+                     schema: ToolSchema.object([.string("project", "The project's id or exact title.", required: true)])) { args in
             let key = try args.require("project")
             return try await MainActor.run { () throws -> ToolOutput in
                 let p = try project(key, in: store)
@@ -67,7 +67,7 @@ enum ProjectTools {
         FunctionTool(name: "projects_create_folder",
                      description: "Make a project folder in Desk's Projects (if one with that name exists, it is reused).",
                      effect: .write,
-                     schema: Schema.object([.string("name", "The folder's name.", required: true)])) { args in
+                     schema: ToolSchema.object([.string("name", "The folder's name.", required: true)])) { args in
             let name = try args.require("name")
             return try await MainActor.run { () throws -> ToolOutput in
                 if let existing = folder(named: name, in: store) { return ToolOutput("The folder “\(existing.name)” already exists (id \(existing.id.uuidString)).") }
@@ -81,7 +81,7 @@ enum ProjectTools {
         FunctionTool(name: "projects_create",
                      description: "Make a project in Desk, optionally in a folder (made if missing), with starting notes and tasks.",
                      effect: .write,
-                     schema: Schema.object([
+                     schema: ToolSchema.object([
                         .string("title", "The project's title.", required: true),
                         .string("folder", "Folder name or id; leave out for the top level."),
                         .string("notes", "Starting notes (Markdown-ish plain text)."),
@@ -108,7 +108,7 @@ enum ProjectTools {
         FunctionTool(name: "projects_add_notes",
                      description: "Add text to the end of a project's notes (nothing already there is changed).",
                      effect: .write,
-                     schema: Schema.object([
+                     schema: ToolSchema.object([
                         .string("project", "The project's id or exact title.", required: true),
                         .string("text", "The text to add.", required: true),
                      ])) { args in
@@ -127,7 +127,7 @@ enum ProjectTools {
         FunctionTool(name: "projects_add_tasks",
                      description: "Add tasks to the end of a project's task list.",
                      effect: .write,
-                     schema: Schema.object([
+                     schema: ToolSchema.object([
                         .string("project", "The project's id or exact title.", required: true),
                         .strings("tasks", "The tasks, one line each.", required: true),
                      ])) { args in
@@ -146,7 +146,7 @@ enum ProjectTools {
         FunctionTool(name: "projects_move",
                      description: "Move a project into a folder (made if missing), or to the top level with an empty folder.",
                      effect: .write,
-                     schema: Schema.object([
+                     schema: ToolSchema.object([
                         .string("project", "The project's id or exact title.", required: true),
                         .string("folder", "Folder name or id; empty for the top level.", required: true),
                      ])) { args in

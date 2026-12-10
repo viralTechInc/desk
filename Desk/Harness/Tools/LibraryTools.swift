@@ -67,7 +67,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_list",
             description: "List what is in a folder of the person's library (folders first, then files with their size). Start here; the root holds Inbox (new imports waiting to be sorted) and Memory (what you keep about the person).",
             effect: .read,
-            schema: Schema.object([
+            schema: ToolSchema.object([
                 .string("path", "Folder inside the library; empty for the root."),
                 .boolean("recursive", "Also list everything below, up to 300 entries."),
             ])
@@ -101,7 +101,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_read",
             description: "Read a text file (note, export, transcript) from the library. Long files come back in parts: pass offset to read on.",
             effect: .read,
-            schema: Schema.object([
+            schema: ToolSchema.object([
                 .string("path", "The file.", required: true),
                 .integer("offset", "Character to start from (default 0)."),
                 .integer("max_chars", "How much to return (default 20000, at most 60000)."),
@@ -132,7 +132,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_view_image",
             description: "Look at an image in the library, to describe it, read text in it, or decide where it belongs.",
             effect: .read,
-            schema: Schema.object([.string("path", "The image file (jpg, png, gif or webp).", required: true)])
+            schema: ToolSchema.object([.string("path", "The image file (jpg, png, gif or webp).", required: true)])
         ) { args in
             let url = try self.url(for: try args.require("path"))
             guard let mime = ImageInput.mimeType(forExtension: url.pathExtension) else { throw ToolFailure("Not an image a model can read: \(url.lastPathComponent)") }
@@ -147,7 +147,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_search",
             description: "Find files whose name or text contains all the given words (case-insensitive). Returns paths with a short excerpt.",
             effect: .read,
-            schema: Schema.object([
+            schema: ToolSchema.object([
                 .string("query", "Words to look for.", required: true),
                 .string("path", "Folder to search in; empty for the whole library."),
             ])
@@ -180,7 +180,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_create_folder",
             description: "Make a folder (and any missing parents) in the library, e.g. “Travel/Japan 2025”.",
             effect: .write,
-            schema: Schema.object([.string("path", "The new folder.", required: true)])
+            schema: ToolSchema.object([.string("path", "The new folder.", required: true)])
         ) { args in
             let url = try self.url(for: try args.require("path"))
             guard url != self.root else { throw ToolFailure("Give the folder a name.") }
@@ -194,7 +194,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_write_note",
             description: "Write a Markdown note. mode “create” (default) refuses to overwrite; “append” adds to the end of an existing note (or starts it); “replace” overwrites it, which needs the person's yes. Missing folders are made. “.md” is added when the path has no extension.",
             effect: .write,
-            schema: Schema.object([
+            schema: ToolSchema.object([
                 .string("path", "Where the note goes, e.g. “People/Marie.md”.", required: true),
                 .string("text", "The Markdown text.", required: true),
                 .oneOf("mode", ["create", "append", "replace"], "How to write (default create)."),
@@ -234,7 +234,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_move",
             description: "Move or rename a file or folder inside the library. If “to” is an existing folder, the item goes into it. Never overwrites.",
             effect: .write,
-            schema: Schema.object([
+            schema: ToolSchema.object([
                 .string("from", "What to move.", required: true),
                 .string("to", "The new path, or a folder to move it into.", required: true),
             ])
@@ -257,7 +257,7 @@ public struct LibraryWorkspace: Sendable {
             name: "memory_remember",
             description: "Keep a lasting fact about the person (preferences, people, projects, routines, important dates) in Memory/About me.md, so later conversations know it. One short sentence per fact; check library_read on that note first to avoid repeats.",
             effect: .write,
-            schema: Schema.object([
+            schema: ToolSchema.object([
                 .string("fact", "The fact, in one sentence.", required: true),
                 .string("topic", "A heading to file it under, e.g. People, Work, Health, Preferences."),
             ])
@@ -293,7 +293,7 @@ public struct LibraryWorkspace: Sendable {
             name: "library_delete",
             description: "Move a file or folder to the library's trash (.trash). Needs the person's yes.",
             effect: .destructive,
-            schema: Schema.object([.string("path", "What to remove.", required: true)])
+            schema: ToolSchema.object([.string("path", "What to remove.", required: true)])
         ) { args in
             let url = try self.url(for: try args.require("path"))
             guard url != self.root else { throw ToolFailure("The library itself cannot be deleted.") }
