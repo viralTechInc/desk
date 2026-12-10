@@ -13,7 +13,7 @@ enum AppTab: Hashable, CaseIterable {
         case .day: "Day"
         case .month: "Month"
         case .projects: "Projects"
-        case .assistant: "Assistant"
+        case .assistant: "Ask"
         }
     }
 

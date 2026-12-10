@@ -77,7 +77,7 @@ struct AssistantView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Ask about your notes, have things sorted into folders, or tell it something to remember.")
                 .foregroundStyle(.secondary)
-            Text("It works in your Desk Library (\(model.libraryURL.path)) and in Projects. It asks before removing anything.")
+            Text("It works in your Desk Library folder\(Self.libraryHint) and in Projects. It asks before removing anything.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
@@ -107,6 +107,15 @@ struct AssistantView: View {
         }
         .buttonStyle(.plain)
         .padding(12)
+    }
+
+    /// Where to find the library, without the app's long internal path.
+    static var libraryHint: String {
+        #if os(iOS)
+        " (Files → On My iPhone → Desk)"
+        #else
+        ""
+        #endif
     }
 
     private func send() {
@@ -189,7 +198,7 @@ struct AssistantSettingsView: View {
                         Text("Never change anything (read only)").tag(ApprovalPolicy.readOnly)
                     }
                 } footer: {
-                    Text("Library: \(model.libraryURL.path)")
+                    Text("Library: the “\(model.libraryURL.lastPathComponent)” folder in Desk's documents\(AssistantView.libraryHint).")
                 }
             }
             .formStyle(.grouped)
