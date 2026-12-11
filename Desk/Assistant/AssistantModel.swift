@@ -95,11 +95,15 @@ final class AssistantModel {
         if let data = defaults.data(forKey: Keys.providers), let decoded = try? JSONDecoder().decode([ProviderConfig].self, from: data) {
             saved = decoded
         }
-        if saved.isEmpty { saved = [ProviderConfig(kind: .anthropic), ProviderConfig(kind: .ollama)] }
+        // The starting models are saved at once: each key is filed under its model's id, so an
+        // id made afresh on every launch would make a saved key look gone.
+        let isFirstRun = saved.isEmpty
+        if isFirstRun { saved = [ProviderConfig(kind: .anthropic), ProviderConfig(kind: .ollama)] }
         self.providers = saved
         self.approval = ApprovalPolicy(rawValue: defaults.string(forKey: Keys.approval) ?? "") ?? .askBeforeDestructive
         let selected = defaults.string(forKey: Keys.selected).flatMap(UUID.init(uuidString:))
         self.selectedID = saved.contains { $0.id == selected } ? selected : saved.first?.id
+        if isFirstRun { persist() }
     }
 
     var selected: ProviderConfig? { providers.first { $0.id == selectedID } }

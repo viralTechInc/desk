@@ -117,3 +117,16 @@ struct HarnessImportModelTests {
         #expect(caption == "A cat on a sofa.")
     }
 }
+
+@MainActor
+@Suite("Assistant keys stay put")
+struct AssistantProviderIDTests {
+    @Test func startingModelsKeepTheirIdsAcrossLaunches() throws {
+        let defaults = try #require(UserDefaults(suiteName: "desk-ids-\(UUID().uuidString)"))
+        let first = AssistantModel(store: nil, defaults: defaults)
+        let second = AssistantModel(store: nil, defaults: defaults, chatKey: "chat")
+        let third = AssistantModel(store: nil, defaults: defaults)
+        #expect(first.providers.map(\.id) == second.providers.map(\.id))
+        #expect(first.providers.map(\.keychainAccount) == third.providers.map(\.keychainAccount))
+    }
+}
