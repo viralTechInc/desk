@@ -6,13 +6,14 @@ import UIKit
 /// The pages of the floating tab bar, in bar order. A new page is one more case here, its
 /// title and icon below, and its screen in `RootScreen`; the bar sizes itself to the count.
 enum AppTab: Hashable, CaseIterable {
-    case day, month, projects
+    case day, month, projects, assistant
 
     var title: String {
         switch self {
         case .day: "Day"
         case .month: "Month"
         case .projects: "Projects"
+        case .assistant: "Ask"
         }
     }
 
@@ -22,6 +23,7 @@ enum AppTab: Hashable, CaseIterable {
         case .day: .asset("icon/sun")
         case .month: .asset("icon/cal")
         case .projects: .symbol("folder")
+        case .assistant: .symbol("sparkles")
         }
     }
 }
@@ -69,6 +71,8 @@ final class AppModel {
     let calendars: CalendarService
     /// Set when the planner file couldn't be opened and the app fell back to memory.
     let storeProblem: String?
+    /// The Assistant tab: Claude, ChatGPT or a model on your own computer, with Desk's tools.
+    let assistant: AssistantModel
 
     var tab: AppTab = .day
     var dayMode: DayMode = .plan
@@ -105,6 +109,7 @@ final class AppModel {
         self.sampleEvents = sampleEvents
         self.sync = sync ?? DeviceSync(store: store, stateURL: nil, backupsURL: nil, defaultName: "iPhone", isAvailable: false)
         self.storeProblem = storeProblem
+        self.assistant = AssistantModel(store: store)
         self.clock = clock
         let start = clock()
         now = start

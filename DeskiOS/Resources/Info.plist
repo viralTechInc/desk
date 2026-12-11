@@ -3,6 +3,30 @@
 <plist version="1.0">
 <dict>
 	<!-- Everything else is generated from the target's INFOPLIST_KEY_* build settings. -->
+	<!-- Assistant: reach a local model (Ollama, LM Studio) on a Mac on the same network. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<!-- Tailscale MagicDNS names (mac-mini.tailnet-name.ts.net): traffic is already encrypted by Tailscale. -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ts.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Desk can use an AI model running on a computer on your network, such as Ollama on your Mac.</string>
+	<!-- Assistant: the Desk Library (Documents) shows in the Files app under On My iPhone → Desk. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

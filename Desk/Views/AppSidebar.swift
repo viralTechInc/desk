@@ -8,6 +8,7 @@ import SwiftUI
 ///     Projects
 ///     Inbox
 ///     Meetings
+///     Chat
 ///
 /// Hidden and shown with ⌃⌘S (View ▸ Hide Sidebar); the choice is remembered.
 struct AppSidebar: View {
@@ -35,6 +36,7 @@ struct AppSidebar: View {
             item(.projects)
             item(.inbox, badge: mail.hasAccounts && !mail.messages.isEmpty ? "\(mail.messages.count)" : nil)
             item(.meetings, recording: voice.isRecordingMeeting)
+            item(.chat)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
@@ -91,6 +93,7 @@ struct AppSidebar: View {
         case .projects: "Projects (⌘3)"
         case .inbox: "Inbox (⌘4)"
         case .meetings: "Meeting transcripts (⌘5)"
+        case .chat: "Chat with a model about what you pick (⌘6)"
         }
     }
 }

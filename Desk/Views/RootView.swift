@@ -18,7 +18,10 @@ struct RootView: View {
                     .transition(.move(edge: .leading))
             }
             Group {
-                if appState.viewMode == .meetings {
+                if appState.viewMode == .chat {
+                    // Chat is mine; what it sends is only what I pick.
+                    ChatPage()
+                } else if appState.viewMode == .meetings {
                     // Transcripts are mine too; they never travel to a partner.
                     MeetingsPage()
                 } else if appState.viewMode == .projects {
@@ -33,7 +36,7 @@ struct RootView: View {
                     switch appState.viewMode {
                     case .day: DayView()
                     case .week: WeekView()
-                    case .projects, .inbox, .meetings: EmptyView()
+                    case .projects, .inbox, .meetings, .chat: EmptyView()
                     }
                 }
             }

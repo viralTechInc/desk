@@ -1,0 +1,114 @@
+# The model harness
+
+Desk's assistant can run on Claude, on ChatGPT, or on a model on your own machine, and it
+works on your data through tools: it makes folders, writes and sorts notes, looks at images,
+keeps facts about you, and files things into Projects. All of that lives in `Desk/Harness/`,
+which uses Foundation only, so the Mac app, the iPhone app and the `desk-agent` command line
+compile the same code.
+
+## The pieces
+
+| File | What it is |
+|---|---|
+| `ModelTypes.swift` | The neutral conversation: `ChatMessage`, `ContentPart` (text, image, tool call, tool result, opaque), `ModelRequest`, `ModelResponse`, `ToolSpec`. |
+| `ModelProvider.swift` | `protocol ModelProvider { var info: ProviderInfo; func respond(to:) }`, plus `complete(system:prompt:maxTokens:)` and `describeImage(data:mimeType:)` for callers that only want text. |
+| `Providers/AnthropicProvider.swift` | Claude (Messages API, raw HTTP). Defaults to `claude-opus-5-5`, adaptive thinking, server-side refusal fallbacks. Thinking blocks are kept as `.opaque` parts and sent back unchanged. |
+| `Providers/OpenAICompatibleProvider.swift` | Anything that speaks Chat Completions: OpenAI, Ollama, LM Studio, llama.cpp, vLLM, OpenRouter. |
+| `Providers/ProviderConfig.swift` | A saved choice of model (`ProviderConfig`, Codable; its key stays in the Keychain) and `ProviderFactory.make(config, apiKey:)`. |
+| `Providers/ScriptedProvider.swift` | Plays back canned replies: tests, previews, demo mode. |
+| `Tools/HarnessTool.swift` | `protocol HarnessTool`, `FunctionTool` (a tool from a closure), `ToolEffect` (read / write / destructive), `ToolSchema` helpers. |
+| `Tools/LibraryTools.swift` | The library: a plain folder (`Documents/Desk Library`) with `Inbox/` for imports and `Memory/About me.md`. Tools: list, read, search, view image, create folder, write note, move, remember, delete (to `.trash`). Paths cannot leave the folder. |
+| `AgentSession.swift` | The loop: ask the model, run the tools it calls, return results, repeat until it answers. Asks before destructive tools (or all writes, or offers read-only tools only). |
+| `Planner/ProjectTools.swift` | Tools over Desk's Projects through `PlannerStore` (app only): overview, read, create folder, create project, add notes, add tasks, move. Changes sync and undo like any edit. |
+| `Planner/DeskAssistant.swift` | Builds a ready `AgentSession` for the apps. |
+
+## Using it
+
+```swift
+let config = ProviderConfig(kind: .ollama, model: "qwen3-vl")            // or .anthropic, .openAI, .lmStudio
+let provider = ProviderFactory.make(config, apiKey: Keychain.read(config.keychainAccount))
+let session = try DeskAssistant.makeSession(provider: provider, store: plannerStore) { call, effect in
+    await askThePerson("Allow \(call.name)?")                               // destructive tools only, by default
+}
+let turn = try await session.send("Sort what's in my Inbox into folders", images: []) { event in
+    // .text, .toolStarted, .toolFinished, .toolDenied, .usage — show progress as it happens
+}
+print(turn.reply)
+```
+
+For a single call with no tools (summarize, caption, classify):
+
+```swift
+let summary = try await provider.complete(system: "Condense this chat export.", prompt: text)
+let caption = try await provider.describeImage(data: jpeg, mimeType: "image/jpeg")
+```
+
+`provider.info` says whether the model is local (`isLocal`: nothing leaves the device), how much
+text to send at once (`contextCharacters`), and whether it reads images and uses tools.
+
+## Local models
+
+- **Ollama**: `ollama pull qwen3-vl` (reads images and calls tools), then pick Ollama. On an iPhone,
+  set the server to your Mac's address, e.g. `http://my-mac.local:11434/v1`, and start Ollama with
+  `OLLAMA_HOST=0.0.0.0` so it listens on the network.
+- **LM Studio**: start its local server (`http://localhost:1234/v1`) with a model loaded.
+- **Anything else** OpenAI-compatible: choose *Custom server* and give the base URL ending in `/v1`.
+
+A model without tool support still chats; it just can't change anything. Set `supportsTools` or
+`supportsImages` to false in its `ProviderConfig` if the server rejects them.
+
+## The Assistant window
+
+On the Mac: **Window → Assistant** (⇧⌘A). The same screen (`Desk/Assistant/AssistantView.swift`)
+is built into the iPhone app for its Assistant tab. The gear opens the models list: add Claude,
+ChatGPT, Ollama, LM Studio or a custom server; type the server address, the model and the key
+(kept in the Keychain), and **Check connection** lists the models the server has. The label next
+to the model picker says whether messages stay on your devices or go to a cloud provider.
+
+### Your own model on another computer (Tailscale)
+
+1. On the computer with the model (e.g. the Mac mini), make Ollama listen beyond localhost:
+   `launchctl setenv OLLAMA_HOST 0.0.0.0` then quit and reopen the Ollama app (or run
+   `OLLAMA_HOST=0.0.0.0 ollama serve`). Pull a model that reads images and uses tools:
+   `ollama pull qwen3-vl`.
+2. Both devices on Tailscale. Find the Mac mini's address with `tailscale ip -4` (a 100.x address)
+   or use its MagicDNS name.
+3. In the Assistant's settings, add **Ollama** with server `http://100.x.y.z:11434/v1` (or
+   `http://mac-mini:11434/v1`), Check connection, pick the model, Save.
+
+LM Studio: turn on **Serve on Local Network** in its Developer tab and use port 1234.
+Plain `http://` is allowed for local-network names, IP addresses and `*.ts.net`; Tailscale encrypts
+the traffic itself.
+
+## The Chat page (Mac)
+
+**Chat** in the sidebar (⌘6) is a conversation where you decide what from your Desk goes to the model.
+
+- **What it can reach**: *Only what I pick* (the default) gives the model no tools, so it sees only your messages and the items you pick. *Can look at my Desk* lets it read Projects and the Desk Library on its own without changing anything. *Can look and organize* gives it the same tools as the Assistant window. Changing this starts a new chat, because a session's tools are fixed.
+- **Share with this chat**: tick items in the left column. You can pick About me and memory notes, a project, a whole project folder, a meeting transcript, or any text file in the Desk Library. Search filters the list.
+- The bar above the message field lists what's picked. New or changed items go in front of your next message, inside `<shared>` blocks, with an estimate of the tokens they take. Items already sent unchanged aren't sent again. **Preview what's sent** shows the exact text and where it goes (a cloud provider, or a model on your own machine).
+- One item sends at most 60,000 characters; longer ones are cut, with a note.
+
+The Chat page has its own conversation, access setting and picked items (`chat.access`, `chat.picked`), and it uses the same model list as the Assistant window. The code is in `Desk/Assistant/ChatContext.swift` and `Desk/Views/Chat/ChatPage.swift`.
+
+## desk-agent
+
+The assistant in a terminal, on a library folder, with any provider:
+
+```bash
+scripts/desk-agent.sh
+build/desk-agent --provider ollama --model qwen3-vl --library ~/Desk\ Library "Sort my Inbox"
+ANTHROPIC_API_KEY=… build/desk-agent "What do you know about me?"
+build/desk-agent --provider lmstudio --model <loaded model>            # a conversation
+```
+
+`--read-only` offers only the tools that change nothing; `--yes` allows deletes without asking.
+
+## Adding a provider or a tool
+
+- A provider is one type that conforms to `ModelProvider`: turn `ModelRequest` into the API's
+  request and its reply into a `ModelResponse`. Keep anything the API needs back verbatim in
+  `.opaque(provider:payload:)` parts.
+- A tool is a `FunctionTool(name:description:effect:schema:run:)`. Mark anything that removes or
+  overwrites as `.destructive` so the person is asked first. Throw `ToolFailure("…")` for a
+  mistake the model can fix; the message goes back to it.
