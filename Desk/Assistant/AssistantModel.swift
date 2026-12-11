@@ -146,17 +146,29 @@ final class AssistantModel {
         if selectedID == id { selectedID = providers.first?.id }
     }
 
-    func hasKey(_ config: ProviderConfig) -> Bool { AssistantKeys.read(config.keychainAccount) != nil }
+    func hasKey(_ config: ProviderConfig) -> Bool { key(for: config) != nil }
 
     func makeProvider(_ config: ProviderConfig) -> any ModelProvider {
-        ProviderFactory.make(config, apiKey: AssistantKeys.read(config.keychainAccount))
+        ProviderFactory.make(config, apiKey: key(for: config))
     }
+
+    /// The model's own key, or for Claude the key saved in Settings → AI, so one Claude key
+    /// serves the whole app wherever it was typed.
+    func key(for config: ProviderConfig) -> String? {
+        if let own = AssistantKeys.read(config.keychainAccount) { return own }
+        guard config.kind == .anthropic else { return nil }
+        return SecretStore(service: Self.settingsKeyService).read(Self.settingsKeyAccount)
+    }
+
+    /// Where Settings → AI keeps the Claude key (`Keychain.service`, `AppSettings.claudeKeyAccount`).
+    nonisolated static let settingsKeyService = "ca.viraltech.desk"
+    nonisolated static let settingsKeyAccount = "claude-api-key"
 
     /// The models the server has, or a sentence saying why it could not be reached.
     func check(_ config: ProviderConfig, apiKey: String?) async -> Result<[String], ModelError> {
-        let key = apiKey?.isEmpty == false ? apiKey : AssistantKeys.read(config.keychainAccount)
+        let typed = apiKey?.isEmpty == false ? apiKey : key(for: config)
         do {
-            return .success(try await ModelCatalog.listModels(config, apiKey: key))
+            return .success(try await ModelCatalog.listModels(config, apiKey: typed))
         } catch let error as ModelError {
             return .failure(error)
         } catch {

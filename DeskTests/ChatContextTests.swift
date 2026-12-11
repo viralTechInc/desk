@@ -130,3 +130,11 @@ struct AssistantProviderIDTests {
         #expect(first.providers.map(\.keychainAccount) == third.providers.map(\.keychainAccount))
     }
 }
+
+@Suite("One Claude key for the whole app")
+struct SharedClaudeKeyTests {
+    @Test func assistantFindsTheSettingsKeyByTheSameNames() {
+        #expect(AssistantModel.settingsKeyService == Keychain.service)
+        #expect(AssistantModel.settingsKeyAccount == AppSettings.claudeKeyAccount)
+    }
+}
