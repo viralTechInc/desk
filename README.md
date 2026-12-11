@@ -342,6 +342,10 @@ is kept, only text.
   backups but never in the partner share.
 - **Language**: Settings → Voice. It's one language at a time (English or French, US/Canada/
   France), and macOS downloads the speech model the first time.
+- **After you turn on Screen & System Audio Recording, reopen Desk**: macOS only applies that
+  switch when Desk starts, so the copy that's already open keeps recording your side only.
+  Settings → Voice shows whether this copy may record the Mac's audio, with Open Settings and
+  Reopen Desk buttons.
 - **If recording says Desk isn't allowed while the switch in System Settings is on**: macOS
   ties each permission to one signed copy of an app. A rebuild from source, or a second copy
   of Desk signed differently (one from Xcode and one from TestFlight, say), no longer matches
