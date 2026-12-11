@@ -131,6 +131,7 @@ struct AssistantProviderIDTests {
     }
 }
 
+@MainActor
 @Suite("One Claude key for the whole app")
 struct SharedClaudeKeyTests {
     @Test func assistantFindsTheSettingsKeyByTheSameNames() {
