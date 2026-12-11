@@ -6,6 +6,7 @@ struct VoiceSettingsView: View {
     @Environment(VoiceController.self) private var voice
     @State private var autoPaste = ClaudeHandoff.canAutoPaste
     @State private var shortcutTaken = false
+    @State private var systemAudioAllowed = RecordingPermissions.systemAudioAllowed
 
     var body: some View {
         @Bindable var settings = settings
@@ -70,6 +71,23 @@ struct VoiceSettingsView: View {
                      : "Only your microphone is transcribed.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if settings.recordSystemAudio {
+                    LabeledContent("Screen & System Audio Recording") {
+                        if systemAudioAllowed {
+                            Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        } else {
+                            HStack(spacing: 6) {
+                                Button("Open Settings") { RecordingPermissions.openSystemAudioSettings() }
+                                Button("Reopen Desk") { RecordingPermissions.reopenDesk() }
+                            }
+                        }
+                    }
+                    if !systemAudioAllowed {
+                        Text("Turn on Desk in the list that opens. macOS only applies the switch when Desk starts, so once it's on, click Reopen Desk. If the switch is already on and this still says so, the permission belongs to another copy of Desk: remove Desk from the list with −, then reopen Desk and allow it when asked.")
+                            .font(.system(size: 11)).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Text("Start from a meeting's popover on the timeline, the footer's record button, or Notebook ▸ Record Meeting. The transcript is saved on the meeting; no audio is kept.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -79,6 +97,7 @@ struct VoiceSettingsView: View {
         .disabled(!VoiceController.isSupported)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             autoPaste = ClaudeHandoff.canAutoPaste
+            systemAudioAllowed = RecordingPermissions.systemAudioAllowed
         }
         .onAppear { shortcutTaken = settings.dictationTrigger == .controlOptionD && VoiceController.isSupported && !voice.shortcutIsActive }
     }

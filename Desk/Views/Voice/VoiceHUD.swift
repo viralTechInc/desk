@@ -115,7 +115,13 @@ struct VoiceHUDView: View {
                     Text(last).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
                 }
                 if let reason = voice.micOnlyReason {
-                    Text(reason).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(reason).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                        if voice.micOnlyNeedsPermission {
+                            Button("Open Settings") { RecordingPermissions.openSystemAudioSettings() }
+                                .buttonStyle(.borderless).font(.system(size: 11))
+                        }
+                    }
                 }
             }
         case .finishing:
@@ -157,6 +163,9 @@ struct VoiceHUDView: View {
             Spacer(minLength: 4)
             if notice.meetingID != nil {
                 Button("Open") { voice.openNoticeMeeting() }.buttonStyle(.borderless)
+            }
+            if let fix = notice.fix {
+                Button(fix.label) { voice.applyNoticeFix() }.buttonStyle(.borderless)
             }
             Button { voice.dismissNotice() } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
