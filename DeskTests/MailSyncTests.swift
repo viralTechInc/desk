@@ -450,7 +450,7 @@ struct MailParsingTests {
     @Test func pkceMatchesTheRFCVector() {
         #expect(PKCE.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
         #expect(PKCE.verifier().count >= 43)
-        let payload = Data("{\"email\":\"louis@example.com\",\"sub\":\"1\"}".utf8).base64URLEncoded()
-        #expect(JWT.email(from: "eyJhbGciOiJSUzI1NiJ9.\(payload).sig") == "louis@example.com")
+        let payload = Data("{\"email\":\"alex@example.com\",\"sub\":\"1\"}".utf8).base64URLEncoded()
+        #expect(JWT.email(from: "eyJhbGciOiJSUzI1NiJ9.\(payload).sig") == "alex@example.com")
     }
 }

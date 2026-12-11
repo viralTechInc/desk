@@ -87,6 +87,23 @@ turn on Developer Mode (Settings → Privacy & Security). With a free Apple ID t
 opening after 7 days until you run it from Xcode again; with a paid developer account it lasts
 a year.
 
+**The assistant: bring your own model**
+
+Desk ships with no keys and no server. Open the Assistant (Window → Assistant, ⇧⌘A on the Mac;
+the Ask tab on the iPhone), tap the gear and add one of:
+
+- **Claude** or **ChatGPT**: paste your own API key from console.anthropic.com or
+  platform.openai.com. It is kept in the Keychain and sent only to that provider.
+- **Ollama** on this Mac: `brew install ollama`, `ollama pull qwen3-vl`, then add Ollama with
+  `http://localhost:11434/v1`. Nothing leaves your computer.
+- **LM Studio** or any OpenAI-compatible server: give its base URL ending in `/v1`.
+- **A model on another computer, over Tailscale** (for example, your iPhone using Ollama on
+  your Mac): put both devices on [Tailscale](https://tailscale.com), start Ollama with
+  `OLLAMA_HOST=0.0.0.0`, and use `http://<its 100.x address or MagicDNS name>:11434/v1`.
+
+Details, the `desk-agent` command line and its keys (see `.env.example`):
+[docs/harness.md](docs/harness.md).
+
 ## Platform
 
 Native apps: **Swift 6 · SwiftUI · SwiftData**. The Mac app targets macOS 14 (Sonoma), the
@@ -661,6 +678,13 @@ covers the container. With *Sync my devices* on, the same folder also holds
   reads a compact version of the week (a few thousand characters), Claude the full one.
 - `dist/` builds are ad-hoc signed: Gatekeeper requires a one-time right-click → Open. TestFlight
   builds (scripts/testflight.sh) are signed with your team and open normally.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and what
+to check before a pull request, and [SECURITY.md](SECURITY.md) to report a security problem
+privately. Notes on how each feature was built are in
+[docs/development-log.md](docs/development-log.md).
 
 ## License
 

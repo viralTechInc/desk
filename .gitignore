@@ -11,3 +11,22 @@ xcuserdata/
 /.testflight.env
 # Your own team and bundle identifier (see Config/Local.example.xcconfig).
 /Config/Local.xcconfig
+
+# Secrets and signing material: never commit these.
+.env
+.env.*
+!.env.example
+!.testflight.env.example
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+AuthKey_*.p8
+
+# Swift Package Manager and editor files
+.swiftpm/
+Package.resolved
+*.swp
+.vscode/
+.idea/

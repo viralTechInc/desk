@@ -37,7 +37,7 @@ enum DeskFormat {
         "\(n) \(n == 1 ? singular : plural)"
     }
 
-    /// Up to two letters for an avatar: "Louis-David" → "LD", "Davina" → "D".
+    /// Up to two letters for an avatar: "Jean-Luc" → "JL", "Sam" → "S".
     static func initials(_ name: String) -> String {
         let parts = name.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "_" })
         return parts.prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined()

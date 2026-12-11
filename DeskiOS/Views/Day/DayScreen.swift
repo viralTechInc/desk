@@ -60,7 +60,7 @@ struct DayScreen: View {
         }
     }
 
-    /// "3 priorities · 4 blocks", "Drag on the grid to block time", "Viewing Davina’s day";
+    /// "3 priorities · 4 blocks", "Drag on the grid to block time", "Viewing Sam’s day";
     /// on any other day it starts with how far away that day is.
     private func subtitle(for date: LocalDate) -> String {
         var parts: [String] = []
