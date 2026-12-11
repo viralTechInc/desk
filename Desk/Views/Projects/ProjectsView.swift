@@ -83,6 +83,7 @@ struct ProjectSidebar: View {
     @Environment(PlannerStore.self) private var store
     @Environment(AppActions.self) private var actions
     @AppStorage("projects.collapsedFolders") private var collapsedRaw = ""
+    @State private var showImport = false
 
     var body: some View {
         let _ = store.revision
@@ -92,6 +93,11 @@ struct ProjectSidebar: View {
             HStack(spacing: 4) {
                 SectionLabel(text: "All projects")
                 Spacer(minLength: 8)
+                Button { showImport = true } label: { Image(systemName: "square.and.arrow.down") }
+                    .buttonStyle(IconButtonStyle())
+                    .help("Import life data: Claude and ChatGPT exports, notes, pictures")
+                    .accessibilityLabel("Import life data")
+                    .accessibilityIdentifier("projects.importLife")
                 Button { actions.newFolder() } label: { Image(systemName: "folder.badge.plus") }
                     .buttonStyle(IconButtonStyle())
                     .help("New folder (⌥⌘N)")
@@ -160,6 +166,7 @@ struct ProjectSidebar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("projects.sidebar")
+        .sheet(isPresented: $showImport) { LifeImportView() }
     }
 
     private func row(_ editor: ProjectEditor, indented: Bool, folders: [FolderRecord]) -> some View {
