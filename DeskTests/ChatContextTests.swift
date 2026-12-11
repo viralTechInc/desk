@@ -99,3 +99,21 @@ struct ChatContextTests {
         #expect(AssistantModel(store: nil, defaults: defaults).access == .canOrganize)
     }
 }
+
+@Suite("Import through the harness")
+struct HarnessImportModelTests {
+    @Test func forwardsToTheProviderAndTakesItsLimits() async throws {
+        let script = ScriptedProvider(replies: [ScriptedProvider.say("  A short summary.  "), ScriptedProvider.say("A cat on a sofa.")])
+        let model: any ImportLanguageModel = HarnessImportModel(provider: script)
+        #expect(model.isLocal)
+        #expect(model.contextCharacters == 24_000)
+        #expect(model.supportsImages)
+        #expect(model.name == "scripted (Scripted)")
+        let summary = try await model.complete(system: "Condense.", prompt: "Long chat", maxTokens: 500)
+        #expect(summary == "A short summary.")
+        #expect(script.requests.first?.system == "Condense.")
+        #expect(script.requests.first?.maxTokens == 500)
+        let caption = try await model.describeImage(data: Data([0xFF, 0xD8]), mimeType: "image/jpeg")
+        #expect(caption == "A cat on a sofa.")
+    }
+}
