@@ -71,7 +71,7 @@ struct SyncEngineTests {
         #expect(SyncDocument.isSyncFile(SyncDocument.fileName(deviceID: "3fa9c2d41b07")))
         // Never mistaken for a partner's desk, and a partner's desk is never a sync file.
         #expect(!SharedDeskFile.isSharedFile(URL(fileURLWithPath: "/x/" + SyncDocument.fileName(deviceID: "3fa9c2d41b07"))))
-        #expect(!SyncDocument.isSyncFile("louis-david.desk.json"))
+        #expect(!SyncDocument.isSyncFile("jean-luc.desk.json"))
         #expect(throws: (any Error).self) { try SyncDocument.decode(Data("{\"app\":\"Desk\"}".utf8)) }
     }
 

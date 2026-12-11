@@ -239,7 +239,7 @@ actor FakeGmailService: GmailService {
     /// Two accounts with a morning's worth of unread mail, for screenshots and the owner's
     /// first look before connecting anything real.
     static func demo(now: Date = Date()) -> (mailboxes: [String: Mailbox], accounts: [String]) {
-        let me = "louis@example.com"
+        let me = "alex@example.com"
         let work = "hello@viraltech.example"
         var boxes: [String: Mailbox] = [me: Mailbox(), work: Mailbox()]
         let m = { (minutes: Int) in now.addingTimeInterval(TimeInterval(-minutes * 60)) }
@@ -255,7 +255,7 @@ actor FakeGmailService: GmailService {
             html: "<div style=\"font-family:Helvetica,Arial;color:#222\"><h2 style=\"font-weight:500\">Your October invoice is ready</h2><p>Amount due: <strong>$412.00</strong></p><p>It will be charged to the card on file on <strong>November 15</strong>. You can review the invoice and update your payment method at any time.</p><p style=\"color:#777;font-size:12px\">Stripe, 354 Oyster Point Blvd, South San Francisco</p></div>",
             date: m(47), attachment: "invoice-2026-10.pdf")
         add(work, from: "Priya Natarajan <priya@acmecorp.example>", subject: "Re: Website redesign — revised timeline",
-            text: "Hi Louis,\n\nThanks for the updated plan. Two questions from our side:\n\n1. Can the homepage ship before the product pages, or do they need to go together?\n2. Who owns the copy for the pricing page?\n\nWe're fine with the March launch otherwise.\n\nBest,\nPriya",
+            text: "Hi Alex,\n\nThanks for the updated plan. Two questions from our side:\n\n1. Can the homepage ship before the product pages, or do they need to go together?\n2. Who owns the copy for the pricing page?\n\nWe're fine with the March launch otherwise.\n\nBest,\nPriya",
             date: m(95))
         add(me, from: "Desjardins <info@desjardins.example>", subject: "Votre relevé de novembre est disponible",
             text: "Bonjour,\n\nVotre relevé mensuel est maintenant disponible dans AccèsD. Connectez-vous pour le consulter.\n\nDesjardins",
