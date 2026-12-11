@@ -46,7 +46,7 @@ enum Fixtures {
     """
 
     static let claudeMemories = """
-    [{"conversations_memory": "Louis is building Desk, a planner app.", "project_memories": {"p1": "Purpose: ship the iPhone app."}, "account_uuid": "a"}]
+    [{"conversations_memory": "Sam is building Desk, a planner app.", "project_memories": {"p1": "Purpose: ship the iPhone app."}, "account_uuid": "a"}]
     """
 
     /// One conversation with an edited message: the branch that was showing (n3b) must win.
@@ -270,7 +270,7 @@ struct LifeImportCondenseTests {
             c("1", ["garden", "tomatoes"]), c("2", ["garden", "soil"]), c("3", ["garden", "compost"]),
             c("4", ["taxes", "receipts"]), c("5", ["recipe"]),
             c("6", ["swift"], .claude), c("7", ["swift"], .claude), c("8", ["swift"], .claude),
-            CondensedItem(id: "m", source: .claude, kind: .memory, title: "About me", date: nil, summary: "Louis."),
+            CondensedItem(id: "m", source: .claude, kind: .memory, title: "About me", date: nil, summary: "Sam."),
         ]
         let p = Organizer.localPlacements(items)
         #expect(p["1"] == Organizer.Placement(folder: "ChatGPT chats", topic: "Garden"))
@@ -312,7 +312,7 @@ struct LifeImportCondenseTests {
         #expect(first.stats.memories == 2)
         #expect(first.stats.emptySkipped == 1)
         let me = try #require(first.folders.first { $0.name == Organizer.meFolder })
-        #expect(me.projects.contains { $0.title == "About me" && $0.notes.contains("Louis is building Desk") })
+        #expect(me.projects.contains { $0.title == "About me" && $0.notes.contains("Sam is building Desk") })
 
         let second = try await LifeImporter(model: nil).run([container], ledger: first.ledgerEntries)
         #expect(second.stats.alreadyImported == first.ledgerEntries.count)
