@@ -126,12 +126,12 @@ struct VoiceTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let sharing = SharingService(store: store, defaults: defaults, folderOverride: folder)
-        sharing.displayName = "Louis"
+        sharing.displayName = "Alex"
         sharing.publishNow()
         let shared = try BackupDocument.decoder().decode(SharedDeskFile.self,
-                                                         from: Data(contentsOf: folder.appendingPathComponent("louis.desk.json")))
+                                                         from: Data(contentsOf: folder.appendingPathComponent("alex.desk.json")))
         #expect(shared.document.meetings.isEmpty)
-        let raw = try String(contentsOf: folder.appendingPathComponent("louis.desk.json"), encoding: .utf8)
+        let raw = try String(contentsOf: folder.appendingPathComponent("alex.desk.json"), encoding: .utf8)
         #expect(!raw.contains("Client call"))
     }
 

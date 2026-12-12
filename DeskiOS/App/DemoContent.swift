@@ -23,9 +23,9 @@ enum DemoContent {
         store.afterBulkChange()
         seedProjects(store)
 
-        let davina = PartnerSnapshot(id: "demo-davina", name: "Davina", updatedAt: real,
+        let sam = PartnerSnapshot(id: "demo-sam", name: "Sam", updatedAt: real,
                                      document: partner(today: today, calendar: calendar, now: real))
-        let partners = PartnerLink(demo: [davina], myName: "Louis-David")
+        let partners = PartnerLink(demo: [sam], myName: "Jean-Luc")
         let events = calendarEvents(today: today)
         return AppModel(store: store, partners: partners,
                         sampleEvents: { range in events.filter { range.contains($0.date) } }, clock: clock)
@@ -45,7 +45,7 @@ enum DemoContent {
         let work = Color(red: 0.36, green: 0.42, blue: 0.75)
         let home = Color(red: 0.80, green: 0.47, blue: 0.20)
         return [
-            event("Davina’s birthday", 0, TimeRules.dayMinutes, calendar: "Home", color: home, allDay: true),
+            event("Sam’s birthday", 0, TimeRules.dayMinutes, calendar: "Home", color: home, allDay: true),
             event("Standup", h(9, 30), h(10), calendar: "Work", color: work, call: "https://meet.google.com/abc-defg-hij"),
             event("Call with Priya", h(14), h(14, 30), calendar: "Work", color: work, call: "https://zoom.us/j/1234567890"),
             event("Dinner at Mom’s", h(18), h(18, 45), calendar: "Home", color: home),

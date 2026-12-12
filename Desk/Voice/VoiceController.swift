@@ -37,6 +37,20 @@ final class VoiceController {
         var kind: Kind = .info
         /// A transcript the notice can open.
         var meetingID: UUID?
+        /// A way to fix what the notice is about.
+        var fix: Fix?
+    }
+
+    /// Buttons a notice can carry when a permission is missing.
+    enum Fix: Equatable {
+        case openMicrophoneSettings, openSystemAudioSettings, reopenDesk
+
+        var label: String {
+            switch self {
+            case .openMicrophoneSettings, .openSystemAudioSettings: "Open Settings"
+            case .reopenDesk: "Reopen Desk"
+            }
+        }
     }
 
     private(set) var phase: Phase = .idle { didSet { updateHUD() } }
@@ -50,6 +64,9 @@ final class VoiceController {
     private(set) var meetingPartial: [Speaker: String] = [:]
     /// Set when the Mac's audio couldn't be recorded, so only the microphone is.
     private(set) var micOnlyReason: String?
+    /// The Mac's audio wasn't recorded because Screen & System Audio Recording isn't allowed
+    /// for this running copy of Desk.
+    private(set) var micOnlyNeedsPermission = false
     private(set) var notice: Notice? { didSet { updateHUD() } }
     /// The "new meeting" sheet's draft; set to show the sheet.
     var meetingPlan: MeetingPlan?
@@ -181,7 +198,8 @@ final class VoiceController {
             } catch {
                 await tearDown()
                 phase = .idle
-                show(Notice(text: error.localizedDescription, kind: .warning))
+                show(Notice(text: error.localizedDescription, kind: .warning,
+                            fix: Self.fix(for: error)))
             }
         }
     }
@@ -307,6 +325,7 @@ final class VoiceController {
         meetingSegments = []
         meetingPartial = [:]
         micOnlyReason = nil
+        micOnlyNeedsPermission = false
         notice = nil
         phase = .preparingMeeting
         if missingModel {
@@ -328,7 +347,8 @@ final class VoiceController {
                 copilot = nil
                 await tearDown()
                 phase = .idle
-                show(Notice(text: error.localizedDescription, kind: .warning))
+                show(Notice(text: error.localizedDescription, kind: .warning,
+                            fix: Self.fix(for: error)))
             }
         }
     }
@@ -343,7 +363,14 @@ final class VoiceController {
             } catch {
                 await them.cancel()
                 streams[.them] = nil
-                micOnlyReason = "Recording your microphone only: Desk isn't allowed to record the Mac's audio. Turn it on in System Settings → Privacy & Security → Screen & System Audio Recording, then start again."
+                if RecordingPermissions.isNotAllowed(error) || !RecordingPermissions.systemAudioAllowed {
+                    // Telling people to "start again" sent them in a loop: macOS only applies the
+                    // switch when Desk starts, so the copy that's open keeps being refused.
+                    micOnlyNeedsPermission = true
+                    micOnlyReason = "Recording your microphone only: this copy of Desk can't record the Mac's audio yet. Turn on Desk under System Settings → Privacy & Security → Screen & System Audio Recording. If it's already on, quit and reopen Desk after this meeting: macOS only applies the switch when Desk starts."
+                } else {
+                    micOnlyReason = "Recording your microphone only: \(error.localizedDescription)"
+                }
             }
         } catch {
             micOnlyReason = "Recording your microphone only: \(error.localizedDescription)"
@@ -377,7 +404,12 @@ final class VoiceController {
             guard !transcript.isEmpty else { show(Notice(text: "Nothing was heard, so nothing was saved.", kind: .info)); return }
             let saved = store.addMeeting(title: meetingTitle, eventIdentifier: meetingEventID, startedAt: startedAt,
                                          endedAt: Date(), transcript: transcript, about: meetingAbout, copilotNotes: copilot?.log)
-            show(Notice(text: "Transcript saved: \(saved.title).", kind: .success, meetingID: saved.id))
+            if micOnlyNeedsPermission && !RecordingPermissions.systemAudioAllowed {
+                show(Notice(text: "Transcript saved: \(saved.title), your side only. To record the others next time, turn on Desk in Screen & System Audio Recording, then quit and reopen Desk.",
+                            kind: .warning, meetingID: saved.id, fix: .openSystemAudioSettings))
+            } else {
+                show(Notice(text: "Transcript saved: \(saved.title).", kind: .success, meetingID: saved.id))
+            }
             if let copilot { await addSummary(from: copilot, to: saved) }
         }
     }
@@ -425,6 +457,22 @@ final class VoiceController {
     func showLiveMeeting() {
         appState.show(.meetings)
         NSApp.activate()
+    }
+
+    private static func fix(for error: any Error) -> Fix? {
+        if case .microphoneDenied? = error as? VoiceError { return .openMicrophoneSettings }
+        return nil
+    }
+
+    /// The notice's button for a missing permission.
+    func applyNoticeFix() {
+        guard let fix = notice?.fix else { return }
+        notice = nil
+        switch fix {
+        case .openMicrophoneSettings: RecordingPermissions.openMicrophoneSettings()
+        case .openSystemAudioSettings: RecordingPermissions.openSystemAudioSettings()
+        case .reopenDesk: RecordingPermissions.reopenDesk()
+        }
     }
 
     func openNoticeMeeting() {
@@ -484,7 +532,7 @@ final class VoiceController {
     private func show(_ notice: Notice) {
         self.notice = notice
         noticeTask?.cancel()
-        let seconds: Double = notice.meetingID != nil || notice.kind == .warning ? 7 : 3.5
+        let seconds: Double = notice.fix != nil ? 15 : notice.meetingID != nil || notice.kind == .warning ? 7 : 3.5
         noticeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, self?.notice == notice else { return }

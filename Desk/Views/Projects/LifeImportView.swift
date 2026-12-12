@@ -74,13 +74,38 @@ struct LifeImportView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(PlannerStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @Environment(AssistantModel.self) private var chat
     @State private var controller = LifeImportController()
+    /// Which model condenses: "settings" (the Claude key in Settings → AI) or a Chat model's id.
+    @AppStorage("import.model") private var choice = "settings"
 
-    /// The model the import can use right now: Claude when a key is saved.
+    private struct Option: Identifiable {
+        let id: String
+        let label: String
+    }
+
+    /// The models the import can use: the Claude key from Settings → AI, and every model set
+    /// up for Chat that has a key or runs without one.
+    private var options: [Option] {
+        var list: [Option] = []
+        if settings.claudeKeyPresent { list.append(Option(id: "settings", label: "Claude (key in Settings → AI)")) }
+        for config in chat.providers where !config.model.isEmpty && (chat.hasKey(config) || !config.kind.needsAPIKey) {
+            list.append(Option(id: config.id.uuidString, label: "\(config.name) · \(config.model)"))
+        }
+        return list
+    }
+
+    /// The model the import uses right now, or nil to condense on this Mac.
     private var model: (any ImportLanguageModel)? {
-        guard settings.claudeKeyPresent, let key = Keychain.read(AppSettings.claudeKeyAccount) else { return nil }
-        let name = settings.claudeModel.trimmingCharacters(in: .whitespaces)
-        return ClaudeImportModel(client: ClaudeClient(apiKey: key, model: name.isEmpty ? ClaudeClient.defaultModel : name))
+        let options = options
+        let id = options.contains { $0.id == choice } ? choice : options.first?.id
+        if id == "settings" {
+            guard let key = Keychain.read(AppSettings.claudeKeyAccount) else { return nil }
+            let name = settings.claudeModel.trimmingCharacters(in: .whitespaces)
+            return ClaudeImportModel(client: ClaudeClient(apiKey: key, model: name.isEmpty ? ClaudeClient.defaultModel : name))
+        }
+        guard let id, let config = chat.providers.first(where: { $0.id.uuidString == id }) else { return nil }
+        return HarnessImportModel(provider: chat.makeProvider(config))
     }
 
     var body: some View {
@@ -132,12 +157,21 @@ struct LifeImportView: View {
                 Toggle(isOn: $controller.useModel) {
                     Text("Condense and sort with \(model.name)").font(Theme.body).foregroundStyle(Theme.ink)
                 }
+                if options.count > 1 {
+                    Picker("Model", selection: Binding(get: { options.contains { $0.id == choice } ? choice : options[0].id },
+                                                       set: { choice = $0 })) {
+                        ForEach(options) { Text($0.label).tag($0.id) }
+                    }
+                    .disabled(!controller.useModel)
+                }
                 Text(controller.useModel
-                     ? "Your conversations, notes and pictures are sent to Anthropic with your API key to be summarized. This costs API usage; a big export can take a while."
+                     ? (model.isLocal
+                        ? "Your conversations, notes and pictures go to \(model.name), which runs on your own machine. Nothing is sent to a cloud service; a big export can take a while."
+                        : "Your conversations, notes and pictures are sent to \(model.name) with your API key to be summarized. This costs API usage; a big export can take a while.")
                      : "Without a model, Desk picks out the key sentences on this Mac and sorts by where things came from and their most common words.")
                     .font(Theme.caption).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Everything is condensed on this Mac. For real summaries and smarter folders, add a Claude key in Settings → AI.")
+                Text("Everything is condensed on this Mac. For real summaries and smarter folders, add a Claude key in Settings → AI, or set up a model in Chat (Claude, ChatGPT, or a local one like Ollama).")
                     .font(Theme.caption).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

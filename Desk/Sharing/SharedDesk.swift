@@ -17,7 +17,7 @@ struct SharedDeskFile: Codable, Sendable {
 
     static let fileSuffix = ".desk.json"
 
-    /// "Louis-David" → "louis-david.desk.json"; anything unprintable falls back to "desk".
+    /// "Jean-Luc" → "jean-luc.desk.json"; anything unprintable falls back to "desk".
     static func fileName(for name: String) -> String {
         var slug = ""
         for scalar in name.lowercased().unicodeScalars {
