@@ -23,7 +23,7 @@ struct SharingTests {
     }
 
     @Test func fileNamesAreSlugs() {
-        #expect(SharedDeskFile.fileName(for: "Louis-David") == "louis-david.desk.json")
+        #expect(SharedDeskFile.fileName(for: "Jean-Luc") == "jean-luc.desk.json")
         #expect(SharedDeskFile.fileName(for: "  Émilie  Roy ") == "émilie-roy.desk.json")
         #expect(SharedDeskFile.fileName(for: "***") == "desk.desk.json")
         #expect(SharedDeskFile.isSharedFile(URL(fileURLWithPath: "/x/a.desk.json")))
@@ -108,12 +108,12 @@ struct SharingTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try TestSupport.store()
         let mine = SharingService(store: store, defaults: defaults(), folderOverride: folder)
-        mine.displayName = "Louis"
+        mine.displayName = "Alex"
         var askedRanges: [ClosedRange<LocalDate>] = []
         mine.eventProvider = { range in askedRanges.append(range); return [self.dentist(on: range.lowerBound)] }
 
         mine.publishNow()
-        let own = folder.appendingPathComponent("louis.desk.json")
+        let own = folder.appendingPathComponent("alex.desk.json")
         var file = try BackupDocument.decoder().decode(SharedDeskFile.self, from: Data(contentsOf: own))
         #expect(file.events?.count == 1)
         #expect(file.events?.first?.title == "Dentist")
@@ -134,9 +134,9 @@ struct SharingTests {
         store.flush()
 
         let mine = SharingService(store: store, defaults: defaults(), folderOverride: folder)
-        mine.displayName = "Louis"
+        mine.displayName = "Alex"
         mine.publishNow()
-        let own = folder.appendingPathComponent("louis.desk.json")
+        let own = folder.appendingPathComponent("alex.desk.json")
         #expect(FileManager.default.fileExists(atPath: own.path))
         #expect(mine.lastPublished != nil)
         #expect(mine.partners.isEmpty)   // my own file is never a partner
@@ -158,7 +158,7 @@ struct SharingTests {
         herService.displayName = "Émilie"
         herService.publishNow()
         herService.reload()
-        #expect(herService.partners.map(\.name) == ["Louis"])
+        #expect(herService.partners.map(\.name) == ["Alex"])
 
         // Two files from the same installation collapse into one partner, the newest.
         mine.reload()
@@ -176,9 +176,9 @@ struct SharingTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try TestSupport.store()
         let mine = SharingService(store: store, defaults: defaults(), folderOverride: folder)
-        mine.displayName = "Louis"
+        mine.displayName = "Alex"
         mine.publishNow()
-        let own = folder.appendingPathComponent("louis.desk.json")
+        let own = folder.appendingPathComponent("alex.desk.json")
         let first = try Data(contentsOf: own)
         mine.publishNow()
         let second = try Data(contentsOf: own)
@@ -195,7 +195,7 @@ struct SharingTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = try TestSupport.store()
         let mine = SharingService(store: store, defaults: defaults(), folderOverride: folder)
-        mine.displayName = "Louis"
+        mine.displayName = "Alex"
         mine.publishNow()
         mine.displayName = "LD"
         mine.publishNow()

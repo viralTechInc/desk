@@ -1,4 +1,6 @@
-# Desk — Agent Progress
+# Desk — development log
+
+Notes kept while building Desk: decisions, how each feature works inside, and what was verified. Newest sections are at the bottom. For setup, see the README; for contributing, see CONTRIBUTING.md.
 
 ## Platform decision
 Native macOS app: Swift 6 (strict concurrency), SwiftUI, SwiftData, macOS 14+ deployment target.

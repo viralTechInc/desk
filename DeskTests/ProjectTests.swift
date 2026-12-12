@@ -202,9 +202,9 @@ struct ProjectTests {
         store.flush()
 
         let sharing = SharingService(store: store, defaults: defaults, folderOverride: folderURL)
-        sharing.displayName = "Louis"
+        sharing.displayName = "Alex"
         sharing.publishNow()
-        let file = try BackupDocument.decoder().decode(SharedDeskFile.self, from: Data(contentsOf: folderURL.appendingPathComponent("louis.desk.json")))
+        let file = try BackupDocument.decoder().decode(SharedDeskFile.self, from: Data(contentsOf: folderURL.appendingPathComponent("alex.desk.json")))
         #expect(file.document.projects.isEmpty)
         #expect(file.document.folders.isEmpty)
         #expect(file.document.pages.first?.brainDump == "shared note")

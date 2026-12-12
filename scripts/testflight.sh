@@ -2,11 +2,12 @@
 # Archive, sign with your Apple Developer team and upload to TestFlight — no Xcode UI needed.
 #
 # One-time setup (your side):
-#   1. App Store Connect → Apps → "+" → macOS app "Desk", bundle ID ca.viraltech.desk.
+#   1. App Store Connect → Apps → "+" → macOS app "Desk", with your own bundle ID
+#      (DESK_BUNDLE_ID in Config/Local.xcconfig; see Config/Local.example.xcconfig).
 #   2. App Store Connect → Users and Access → Integrations → App Store Connect API → "+"
 #      (role: App Manager or Developer). Note the Key ID and Issuer ID, download AuthKey_<ID>.p8
 #      and put it in ~/.private_keys/ (Apple's tools look there).
-#   3. Create .testflight.env next to this repo's project.yml (it is git-ignored):
+#   3. Copy .testflight.env.example to .testflight.env (it is git-ignored) and fill it in:
 #        DESK_TEAM_ID=XXXXXXXXXX        # 10-character Team ID (developer.apple.com → Membership)
 #        ASC_KEY_ID=XXXXXXXXXX
 #        ASC_ISSUER_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
