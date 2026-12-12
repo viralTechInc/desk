@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(PlannerStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(AppActions.self) private var actions
+    @Environment(VoiceController.self) private var voice
 
     var body: some View {
         @Bindable var appState = appState
@@ -48,6 +49,9 @@ struct RootView: View {
         .preferredColorScheme(settings.appearance.colorScheme)
         .sheet(isPresented: $appState.showShortcutHelp) { ShortcutHelpView() }
         .sheet(isPresented: $appState.showWeeklyReview) { WeeklyReviewView() }
+        .sheet(item: Binding(get: { voice.meetingPlan }, set: { voice.meetingPlan = $0 })) { plan in
+            MeetingSetupSheet(plan: plan)
+        }
         .modifier(RootDialogs())
         .modifier(RootLifecycle())
     }
@@ -383,7 +387,7 @@ struct VoiceFooterControls: View {
                 .help("Stop recording and save the transcript")
                 .accessibilityLabel("Stop recording the meeting")
             } else {
-                Button { voice.startMeeting() } label: { Image(systemName: "record.circle") }
+                Button { voice.planMeeting() } label: { Image(systemName: "record.circle") }
                     .buttonStyle(IconButtonStyle())
                     .disabled(voice.phase != .idle)
                     .help("Record and transcribe a meeting (your mic and the call's audio)")

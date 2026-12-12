@@ -87,6 +87,13 @@ final class AppModel {
         self.assistant = AssistantModel(store: store)
         self.chat = AssistantModel(store: store, chatKey: "chat")
         self.startupError = startupError
+        // The meeting copilot talks to the model chosen on the Chat page.
+        voice.copilotProvider = { [chat] in
+            chat.reloadProviders()
+            return chat.selected.map(chat.makeProvider)
+        }
+        // Every meeting has a page in Projects › Meetings, older recordings included.
+        if startupError == nil { store.fileUnfiledMeetings() }
         // Filings into projects that were deleted are dropped on the next mail sync.
         mail.projectIDs = { [store] in
             var ids = Set(store.projectRecords(in: nil).map(\.id))

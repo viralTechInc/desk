@@ -156,8 +156,7 @@ struct ChatContext {
             return make(source, title: f.name, kind: "Project folder", text: text.isEmpty ? "(This folder has no projects.)" : text)
         case .meeting(let id):
             guard let m = store?.meetingRecords().first(where: { $0.id == id }) else { return nil }
-            let header = "\(m.startedAt.formatted(date: .long, time: .shortened)), \(m.durationMinutes) min"
-            return make(source, title: m.title.isEmpty ? "Meeting" : m.title, kind: "Meeting transcript", text: header + "\n\n" + m.transcript)
+            return make(source, title: m.title.isEmpty ? "Meeting" : m.title, kind: "Meeting transcript", text: m.projectNotes)
         case .file(let path):
             guard let url = try? library.url(for: path), let data = try? Data(contentsOf: url) else { return nil }
             let text = String(decoding: data, as: UTF8.self)

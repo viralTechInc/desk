@@ -111,6 +111,15 @@ struct VoiceHUDView: View {
                     Button("Stop & Save") { voice.stopMeeting() }
                         .buttonStyle(.borderedProminent).controlSize(.small).tint(.red)
                 }
+                if let said = copilotLine {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "sparkles").font(.system(size: 11)).foregroundStyle(.tint)
+                        Text(said.text).font(.system(size: 12.5, weight: .medium)).lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Button("Open") { voice.showLiveMeeting() }.buttonStyle(.borderless).font(.system(size: 11))
+                    }
+                }
                 if let last = lastLine {
                     Text(last).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
                 }
@@ -133,6 +142,11 @@ struct VoiceHUDView: View {
         case .idle:
             EmptyView()
         }
+    }
+
+    /// The copilot's latest answer or heads-up, shown over whatever app is in front.
+    private var copilotLine: CopilotLine? {
+        voice.copilot?.lines.last { $0.kind == .heads || $0.kind == .answer }
     }
 
     /// The latest words of the meeting, whoever said them.

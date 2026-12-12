@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Meetings: every recorded transcript, the list on the left and the open one on the right.
-/// Like projects, they're always mine and never travel to a partner.
+/// Meetings: every recorded transcript, the list on the left and the open one on the right;
+/// while recording, the live transcript and the copilot. Each meeting also has a page in
+/// Projects › Meetings. Like projects, they're always mine and never travel to a partner.
 struct MeetingsPage: View {
     @Environment(AppState.self) private var appState
     @Environment(PlannerStore.self) private var store
@@ -26,7 +27,7 @@ struct MeetingsPage: View {
                     }
                     if VoiceController.isSupported {
                         Button {
-                            voice.isRecordingMeeting ? voice.stopMeeting() : voice.startMeeting()
+                            voice.isRecordingMeeting ? voice.stopMeeting() : voice.planMeeting()
                         } label: {
                             Label(voice.isRecordingMeeting ? "Stop & Save" : "Record a Meeting",
                                   systemImage: voice.isRecordingMeeting ? "stop.circle.fill" : "record.circle")
@@ -38,10 +39,12 @@ struct MeetingsPage: View {
                 }
             }
             Group {
-                if meetings.isEmpty {
+                if voice.isRecordingMeeting {
+                    MeetingLiveView()
+                } else if meetings.isEmpty {
                     ContentUnavailableView("No transcripts yet",
                                            systemImage: "waveform",
-                                           description: Text("Press Record a Meeting, or open a meeting on your timeline and press Record & transcribe. Your microphone and the call's audio are transcribed on this Mac."))
+                                           description: Text("Press Record a Meeting, or open a meeting on your timeline and press Record & transcribe. Say what it's about, then just record it or let the AI copilot listen along. Your microphone and the call's audio are transcribed on this Mac."))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     HStack(spacing: 0) {
@@ -72,8 +75,23 @@ struct MeetingsPage: View {
             Button("Delete", role: .destructive) { store.deleteMeeting(m.id) }
             Button("Cancel", role: .cancel) {}
         } message: { m in
-            Text("“\(m.title)” will be removed from Desk. This can't be undone.")
+            Text(m.projectID == nil ? "“\(m.title)” will be removed from Desk. This can't be undone."
+                 : "“\(m.title)” will be removed from Meetings. Its page in Projects › Meetings stays. This can't be undone.")
         }
+    }
+
+    private func section(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.uppercased()).font(Theme.sectionLabel).foregroundStyle(Theme.inkFaint)
+            Text(text)
+                .font(.system(size: 13.5))
+                .foregroundStyle(Theme.ink)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surfaceRaised))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.hairline))
     }
 
     private func detail(_ m: MeetingRecord) -> some View {
@@ -84,17 +102,29 @@ struct MeetingsPage: View {
             Text("\(m.startedAt.formatted(date: .complete, time: .shortened)) – \(m.endedAt.formatted(date: .omitted, time: .shortened))")
                 .font(Theme.caption).foregroundStyle(Theme.inkMuted)
             ScrollView {
-                Text(m.transcript)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Theme.ink)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 6)
+                VStack(alignment: .leading, spacing: 14) {
+                    if let about = m.about, !about.isEmpty { section("About", about) }
+                    if let notes = m.copilotNotes, !notes.isEmpty { section("AI copilot", notes) }
+                    if m.about?.isEmpty == false || m.copilotNotes?.isEmpty == false {
+                        Text("TRANSCRIPT").font(Theme.sectionLabel).foregroundStyle(Theme.inkFaint)
+                    }
+                    Text(m.transcript)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.ink)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 6)
             }
             HStack {
                 Button(role: .destructive) { confirmDelete = m } label: { Text("Delete…") }
                     .buttonStyle(QuietButtonStyle())
                 Spacer()
+                if let pid = m.projectID, store.projectRecord(pid) != nil {
+                    Button("Open in Projects") { appState.showProjects(selecting: pid) }
+                        .buttonStyle(QuietButtonStyle())
+                        .help("This meeting's page in Projects › Meetings")
+                }
                 Button(copied ? "Copied" : "Copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(m.transcript, forType: .string)
@@ -103,7 +133,7 @@ struct MeetingsPage: View {
                 }
                 .buttonStyle(QuietButtonStyle())
                 Button("Send to Claude") {
-                    let text = "Here is the transcript of my meeting “\(m.title)” on \(m.startedAt.formatted(date: .abbreviated, time: .shortened)):\n\n\(m.transcript)"
+                    let text = "Here is my meeting “\(m.title)” on \(m.startedAt.formatted(date: .abbreviated, time: .shortened)):\n\n\(m.projectNotes)"
                     Task { await voice.deliverToClaude(text) }
                 }
                 .buttonStyle(QuietButtonStyle(prominent: true))
@@ -144,7 +174,7 @@ struct MeetingRecordingControls: View {
                         Button { voice.stopMeeting() } label: { Label("Stop & save transcript", systemImage: "stop.circle.fill") }
                             .buttonStyle(QuietButtonStyle(prominent: true))
                     } else {
-                        Button { voice.startMeeting(event) } label: { Label("Record & transcribe", systemImage: "record.circle") }
+                        Button { voice.planMeeting(event) } label: { Label("Record & transcribe", systemImage: "record.circle") }
                             .buttonStyle(QuietButtonStyle())
                             .disabled(voice.phase != .idle)
                             .help("Transcribes your microphone and the call's audio on this Mac, and saves it on this meeting")

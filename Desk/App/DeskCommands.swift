@@ -117,7 +117,7 @@ struct DeskCommands: Commands {
                 Button(model.voice.isDictating ? "Send Dictation" : "Talk to Claude") { model.voice.toggleDictation() }
                     .disabled(model.voice.isRecordingMeeting)
                 Button(model.voice.isRecordingMeeting ? "Stop Recording & Save" : "Record Meeting") {
-                    model.voice.isRecordingMeeting ? model.voice.stopMeeting() : model.voice.startMeeting()
+                    model.voice.isRecordingMeeting ? model.voice.stopMeeting() : model.voice.planMeeting()
                 }
                 .keyboardShortcut("r", modifiers: [.command, .option, .shift])
                 .disabled(model.voice.isDictating)
