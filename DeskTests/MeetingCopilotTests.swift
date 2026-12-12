@@ -122,7 +122,8 @@ struct MeetingCopilotTests {
         #expect(pages.map(\.title) == ["Standup", "Acme call"]) // newest first
         #expect(first.about == "Pricing talk with Acme")
         #expect(second.about == nil && second.copilotNotes == nil)
-        let acme = try #require(store.projectRecord(try #require(first.projectID)))
+        let acmeID = try #require(first.projectID)
+        let acme = try #require(store.projectRecord(acmeID))
         #expect(acme.notes.contains("About\nPricing talk with Acme"))
         #expect(acme.notes.contains("AI copilot\nWatched for pricing."))
         #expect(acme.notes.hasSuffix("Transcript\n[0:00] Me: Hi"))
