@@ -18,7 +18,9 @@ extension LiveTranscriber: SpeechStream {}
 ///   or hold and let go, and the words are pasted into the text box you're typing in (or the
 ///   Claude app, per Settings). The mic button in Desk always sends to Claude.
 /// - **Meeting recording**: the microphone ("Me") and the Mac's audio ("Them") transcribed
-///   side by side, saved as a transcript on the calendar event happening now.
+///   side by side, saved as a transcript on the calendar event happening now and filed in
+///   Projects › Meetings. Before it starts I say what the meeting is about and choose a plain
+///   recording or one with the AI copilot (`MeetingCopilot`) listening along.
 @MainActor
 @Observable
 final class VoiceController {
@@ -49,6 +51,14 @@ final class VoiceController {
     /// Set when the Mac's audio couldn't be recorded, so only the microphone is.
     private(set) var micOnlyReason: String?
     private(set) var notice: Notice? { didSet { updateHUD() } }
+    /// The "new meeting" sheet's draft; set to show the sheet.
+    var meetingPlan: MeetingPlan?
+    /// What the meeting being recorded is about.
+    private(set) var meetingAbout = ""
+    /// The AI listening along, when the meeting was started with it.
+    private(set) var copilot: MeetingCopilot?
+    /// The model the copilot uses (the Chat page's choice); nil when none is set up.
+    @ObservationIgnored var copilotProvider: (@MainActor () -> (any ModelProvider)?)?
 
     var isDictating: Bool { phase == .preparingDictation || phase == .dictating }
     var isRecordingMeeting: Bool { phase == .preparingMeeting || phase == .recording }
@@ -230,21 +240,78 @@ final class VoiceController {
 
     // MARK: Meetings
 
-    /// Starts recording. With no event given, the calendar meeting happening now (if any)
-    /// is the one the transcript belongs to.
-    func startMeeting(_ event: ExternalEvent? = nil) {
+    /// Opens the "new meeting" sheet, where I say what the meeting is about and whether the
+    /// copilot listens. With no event given, the calendar meeting happening now (if any) is
+    /// the one the transcript belongs to.
+    func planMeeting(_ event: ExternalEvent? = nil) {
         guard phase == .idle else {
             if isRecordingMeeting { show(Notice(text: "Already recording.", kind: .info)) }
             return
         }
         let event = event ?? currentCalendarMeeting()
-        meetingEventID = event?.eventIdentifier
-        meetingTitle = event?.displayTitle ?? "Meeting at \(Date().formatted(date: .omitted, time: .shortened))"
+        let mode = MeetingMode(rawValue: UserDefaults.standard.string(forKey: Self.lastModeKey) ?? "") ?? .recordOnly
+        meetingPlan = MeetingPlan(title: event?.displayTitle ?? "", mode: mode, eventIdentifier: event?.eventIdentifier)
+        NSApp.activate()
+    }
+
+    static let lastModeKey = "voice.meetingMode"
+
+    /// The model the copilot would use, for the sheet ("Claude (claude-opus-5-5)").
+    var copilotModelName: String? {
+        copilotProvider?().map { "\($0.info.name) (\($0.info.model))" }
+    }
+
+    /// Starts recording what the sheet planned.
+    func startMeeting(_ plan: MeetingPlan) {
+        meetingPlan = nil
+        UserDefaults.standard.set(plan.mode.rawValue, forKey: Self.lastModeKey)
+        let title = plan.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        startRecording(eventID: plan.eventIdentifier,
+                       title: title.isEmpty ? "Meeting at \(Date().formatted(date: .omitted, time: .shortened))" : title,
+                       about: plan.about, copilotAsks: plan.mode == .copilot ? plan.askList : nil)
+    }
+
+    /// Starts a plain recording at once, with no sheet.
+    func startMeeting(_ event: ExternalEvent? = nil) {
+        let event = event ?? currentCalendarMeeting()
+        startRecording(eventID: event?.eventIdentifier,
+                       title: event?.displayTitle ?? "Meeting at \(Date().formatted(date: .omitted, time: .shortened))",
+                       about: "", copilotAsks: nil)
+    }
+
+    /// Something typed in the copilot column during the meeting.
+    func askCopilot(_ text: String) {
+        guard let copilot else { return }
+        Task { await copilot.ask(text) }
+    }
+
+    /// `copilotAsks`: nil for a plain recording; otherwise the copilot listens, starting with these.
+    private func startRecording(eventID: String?, title: String, about: String, copilotAsks: [String]?) {
+        guard phase == .idle else {
+            if isRecordingMeeting { show(Notice(text: "Already recording.", kind: .info)) }
+            return
+        }
+        meetingEventID = eventID
+        meetingTitle = title
+        meetingAbout = about.trimmingCharacters(in: .whitespacesAndNewlines)
+        copilot?.stop()
+        copilot = nil
+        if let copilotAsks {
+            if let provider = copilotProvider?() {
+                copilot = MeetingCopilot(about: meetingAbout, asks: copilotAsks, provider: provider,
+                                         transcript: { [weak self] in TranscriptFormatter.text(self?.meetingSegments ?? []) },
+                                         elapsed: { [weak self] in Date().timeIntervalSince(self?.meetingStartedAt ?? Date()) })
+            }
+        }
+        let missingModel = copilotAsks != nil && copilot == nil
         meetingSegments = []
         meetingPartial = [:]
         micOnlyReason = nil
         notice = nil
         phase = .preparingMeeting
+        if missingModel {
+            show(Notice(text: "Recording without the copilot: no AI model is set up. Add one on the Chat page.", kind: .warning))
+        }
         Task {
             do {
                 guard await MicrophoneCapture.requestAccess() else { throw VoiceError.microphoneDenied }
@@ -256,7 +323,9 @@ final class VoiceController {
                 self.mic = mic
                 meetingStartedAt = Date()
                 phase = .recording
+                copilot?.start()
             } catch {
+                copilot = nil
                 await tearDown()
                 phase = .idle
                 show(Notice(text: error.localizedDescription, kind: .warning))
@@ -286,6 +355,7 @@ final class VoiceController {
         if phase == .preparingMeeting { cancelStartup(); return }
         guard phase == .recording else { return }
         phase = .finishing
+        copilot?.stop()
         Task {
             mic?.stop()
             await systemAudio?.stop()
@@ -302,11 +372,21 @@ final class VoiceController {
             phase = .idle
             meetingStartedAt = nil
             meetingPartial = [:]
+            let copilot = self.copilot
+            self.copilot = nil
             guard !transcript.isEmpty else { show(Notice(text: "Nothing was heard, so nothing was saved.", kind: .info)); return }
             let saved = store.addMeeting(title: meetingTitle, eventIdentifier: meetingEventID, startedAt: startedAt,
-                                         endedAt: Date(), transcript: transcript)
+                                         endedAt: Date(), transcript: transcript, about: meetingAbout, copilotNotes: copilot?.log)
             show(Notice(text: "Transcript saved: \(saved.title).", kind: .success, meetingID: saved.id))
+            if let copilot { await addSummary(from: copilot, to: saved) }
         }
+    }
+
+    /// The copilot's notes for the saved meeting: its summary, then what it said live.
+    private func addSummary(from copilot: MeetingCopilot, to meeting: MeetingRecord) async {
+        guard let summary = await copilot.summary(of: meeting.transcript) else { return }
+        let live = copilot.log
+        store.setMeetingCopilotNotes(meeting.id, to: live.isEmpty ? summary : "\(summary)\n\n———\n\n\(live)")
     }
 
     private func handleMeeting(_ event: TranscriptionEvent, from speaker: Speaker) {
@@ -341,6 +421,12 @@ final class VoiceController {
 
     func dismissNotice() { notice = nil }
 
+    /// Brings Desk forward on the Meetings page, where the live transcript and copilot are.
+    func showLiveMeeting() {
+        appState.show(.meetings)
+        NSApp.activate()
+    }
+
     func openNoticeMeeting() {
         guard let id = notice?.meetingID else { return }
         notice = nil
@@ -349,6 +435,8 @@ final class VoiceController {
     }
 
     private func cancelStartup() {
+        copilot?.stop()
+        copilot = nil
         phase = .idle
         Task { await tearDown() }
     }

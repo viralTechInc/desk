@@ -575,26 +575,92 @@ final class PlannerStore {
         return fetch(d).map(\.record)
     }
 
-    /// Saves a finished recording at once (a transcript is never left waiting on a debounce).
+    /// Saves a finished recording at once (a transcript is never left waiting on a debounce),
+    /// and files it as a page in the Projects folder "Meetings".
     @discardableResult
-    func addMeeting(title: String, eventIdentifier: String?, startedAt: Date, endedAt: Date, transcript: String) -> MeetingRecord {
+    func addMeeting(title: String, eventIdentifier: String?, startedAt: Date, endedAt: Date, transcript: String,
+                    about: String? = nil, copilotNotes: String? = nil) -> MeetingRecord {
+        func kept(_ s: String?) -> String? {
+            guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+            return t
+        }
         let note = MeetingNote(dateKey: calendar.localDate(from: startedAt).key, eventIdentifier: eventIdentifier,
                                title: title.trimmingCharacters(in: .whitespacesAndNewlines), startedAt: startedAt,
-                               endedAt: endedAt, transcript: transcript, now: now())
+                               endedAt: endedAt, transcript: transcript, about: kept(about),
+                               copilotNotes: kept(copilotNotes), now: now())
         context.insert(note)
+        fileInProjects(note)
         revision &+= 1
         flush()
         return note.record
     }
 
+    /// The name of the Projects folder every meeting is filed in.
+    static let meetingsFolderName = "Meetings"
+
+    /// Files meetings recorded before meetings went into Projects. A meeting whose page was
+    /// deleted later is not filed again. Returns how many were filed.
+    @discardableResult
+    func fileUnfiledMeetings() -> Int {
+        let unfiled = fetch(FetchDescriptor<MeetingNote>(predicate: #Predicate { $0.projectID == nil },
+                                                         sortBy: [SortDescriptor(\.startedAt)]))
+        guard !unfiled.isEmpty else { return 0 }
+        for note in unfiled { fileInProjects(note) }
+        commit()
+        return unfiled.count
+    }
+
+    /// The "Meetings" folder, made when it isn't there yet. Not undoable: it comes with a
+    /// recording, not with an edit.
+    private func meetingsFolder() -> ProjectFolder {
+        let name = Self.meetingsFolderName
+        let folders = fetch(FetchDescriptor<ProjectFolder>())
+        if let f = folders.first(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }) {
+            return f
+        }
+        let f = ProjectFolder(name: name, sortOrder: (folders.map(\.sortOrder).max() ?? -1) + 1, now: now())
+        context.insert(f)
+        return f
+    }
+
+    /// Adds the meeting's page at the top of Projects › Meetings (newest first) and links it.
+    private func fileInProjects(_ note: MeetingNote) {
+        let folder = meetingsFolder()
+        let first = (allProjects().filter { $0.folderID == folder.id }.map(\.sortOrder).min() ?? 1) - 1
+        let title = note.title.isEmpty ? "Meeting \(note.startedAt.formatted(date: .abbreviated, time: .shortened))" : note.title
+        let project = Project(folderID: folder.id, title: title, notes: note.record.projectNotes, sortOrder: first, now: now())
+        context.insert(project)
+        note.projectID = project.id
+    }
+
+    /// Saves what the AI copilot wrote after the meeting was saved (its summary arrives a little
+    /// later) and rewrites the meeting's page to match, unless that page was edited since.
+    func setMeetingCopilotNotes(_ id: UUID, to notes: String) {
+        guard let note = fetchMeeting(id) else { return }
+        let pageBefore = note.record.projectNotes
+        note.copilotNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let pid = note.projectID, let p = fetchProject(pid), p.notes == pageBefore {
+            p.notes = note.record.projectNotes
+            p.updatedAt = now()
+            projectEditors[pid]?.load(title: p.title, notes: p.notes, tasks: p.tasks)
+        }
+        commit()
+    }
+
     func renameMeeting(_ id: UUID, to title: String) {
         guard let note = fetchMeeting(id) else { return }
+        // The page in Projects follows while it still has the meeting's name.
+        if let pid = note.projectID, let p = fetchProject(pid), p.title == note.title {
+            p.title = title
+            p.updatedAt = now()
+            projectEditors[pid]?.load(title: p.title, notes: p.notes, tasks: p.tasks)
+        }
         note.title = title
         revision &+= 1
         scheduleSave()
     }
 
-    /// Not undoable; the transcripts view confirms first.
+    /// Not undoable; the transcripts view confirms first. The meeting's page in Projects stays.
     func deleteMeeting(_ id: UUID) {
         guard let note = fetchMeeting(id) else { return }
         context.delete(note)

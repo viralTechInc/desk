@@ -310,9 +310,16 @@ final class MeetingNote {
     var endedAt: Date
     var transcript: String
     var createdAt: Date
+    /// What the meeting is about, written before it started (nil for older recordings).
+    var about: String?
+    /// What the AI copilot said during the meeting, and the summary it wrote after; nil when
+    /// the meeting was only recorded.
+    var copilotNotes: String?
+    /// The project this meeting was filed as, in the Projects folder "Meetings".
+    var projectID: UUID?
 
     init(id: UUID = UUID(), dateKey: Int, eventIdentifier: String?, title: String, startedAt: Date, endedAt: Date,
-         transcript: String, now: Date = Date()) {
+         transcript: String, about: String? = nil, copilotNotes: String? = nil, projectID: UUID? = nil, now: Date = Date()) {
         self.id = id
         self.dateKey = dateKey
         self.eventIdentifier = eventIdentifier
@@ -320,6 +327,9 @@ final class MeetingNote {
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.transcript = transcript
+        self.about = about
+        self.copilotNotes = copilotNotes
+        self.projectID = projectID
         self.createdAt = now
     }
 }

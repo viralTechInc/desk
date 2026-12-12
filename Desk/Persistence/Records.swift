@@ -147,8 +147,28 @@ struct MeetingRecord: Codable, Hashable, Sendable, Identifiable {
     var endedAt: Date
     var transcript: String
     var createdAt: Date
+    /// What the meeting is about, written before it started.
+    var about: String?
+    /// The AI copilot's notes (absent when the meeting was only recorded).
+    var copilotNotes: String?
+    /// Its page in Projects › Meetings.
+    var projectID: UUID?
 
     var durationMinutes: Int { max(0, Int(endedAt.timeIntervalSince(startedAt) / 60)) }
+
+    /// The page this meeting gets in Projects › Meetings: what it was about, the copilot's
+    /// notes, then the transcript.
+    var projectNotes: String {
+        var parts = ["\(startedAt.formatted(date: .complete, time: .shortened)), \(max(durationMinutes, 1)) min"]
+        if let about = about?.trimmingCharacters(in: .whitespacesAndNewlines), !about.isEmpty {
+            parts.append("About\n\(about)")
+        }
+        if let notes = copilotNotes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            parts.append("AI copilot\n\(notes)")
+        }
+        parts.append("Transcript\n\(transcript)")
+        return parts.joined(separator: "\n\n")
+    }
 }
 
 struct BackupDocument: Codable, Sendable {
@@ -339,10 +359,12 @@ extension Project {
 extension MeetingNote {
     var record: MeetingRecord {
         MeetingRecord(id: id, date: LocalDate(key: dateKey)!, eventIdentifier: eventIdentifier, title: title,
-                      startedAt: startedAt, endedAt: endedAt, transcript: transcript, createdAt: createdAt)
+                      startedAt: startedAt, endedAt: endedAt, transcript: transcript, createdAt: createdAt,
+                      about: about, copilotNotes: copilotNotes, projectID: projectID)
     }
     convenience init(record r: MeetingRecord) {
         self.init(id: r.id, dateKey: r.date.key, eventIdentifier: r.eventIdentifier, title: r.title, startedAt: r.startedAt,
-                  endedAt: r.endedAt, transcript: r.transcript, now: r.createdAt)
+                  endedAt: r.endedAt, transcript: r.transcript, about: r.about, copilotNotes: r.copilotNotes,
+                  projectID: r.projectID, now: r.createdAt)
     }
 }
