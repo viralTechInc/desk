@@ -99,3 +99,43 @@ struct ChatContextTests {
         #expect(AssistantModel(store: nil, defaults: defaults).access == .canOrganize)
     }
 }
+
+@Suite("Import through the harness")
+struct HarnessImportModelTests {
+    @Test func forwardsToTheProviderAndTakesItsLimits() async throws {
+        let script = ScriptedProvider(replies: [ScriptedProvider.say("  A short summary.  "), ScriptedProvider.say("A cat on a sofa.")])
+        let model: any ImportLanguageModel = HarnessImportModel(provider: script)
+        #expect(model.isLocal)
+        #expect(model.contextCharacters == 24_000)
+        #expect(model.supportsImages)
+        #expect(model.name == "scripted (Scripted)")
+        let summary = try await model.complete(system: "Condense.", prompt: "Long chat", maxTokens: 500)
+        #expect(summary == "A short summary.")
+        #expect(script.requests.first?.system == "Condense.")
+        #expect(script.requests.first?.maxTokens == 500)
+        let caption = try await model.describeImage(data: Data([0xFF, 0xD8]), mimeType: "image/jpeg")
+        #expect(caption == "A cat on a sofa.")
+    }
+}
+
+@MainActor
+@Suite("Assistant keys stay put")
+struct AssistantProviderIDTests {
+    @Test func startingModelsKeepTheirIdsAcrossLaunches() throws {
+        let defaults = try #require(UserDefaults(suiteName: "desk-ids-\(UUID().uuidString)"))
+        let first = AssistantModel(store: nil, defaults: defaults)
+        let second = AssistantModel(store: nil, defaults: defaults, chatKey: "chat")
+        let third = AssistantModel(store: nil, defaults: defaults)
+        #expect(first.providers.map(\.id) == second.providers.map(\.id))
+        #expect(first.providers.map(\.keychainAccount) == third.providers.map(\.keychainAccount))
+    }
+}
+
+@MainActor
+@Suite("One Claude key for the whole app")
+struct SharedClaudeKeyTests {
+    @Test func assistantFindsTheSettingsKeyByTheSameNames() {
+        #expect(AssistantModel.settingsKeyService == Keychain.service)
+        #expect(AssistantModel.settingsKeyAccount == AppSettings.claudeKeyAccount)
+    }
+}
