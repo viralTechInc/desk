@@ -47,6 +47,13 @@ enum VoiceLanguage: String, CaseIterable, Identifiable {
         }
     }
     var locale: Locale { self == .system ? Locale.current : Locale(identifier: rawValue) }
+    /// The language's English name ("French"), for telling an AI model what the meeting is in.
+    var englishName: String {
+        let code = locale.language.languageCode?.identifier ?? "en"
+        return Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
+    }
+    /// Whether the transcript will be in English (the copilot needs no language note then).
+    var isEnglish: Bool { locale.language.languageCode?.identifier == "en" }
 }
 
 /// The keys that start dictation from any app.
@@ -118,6 +125,11 @@ final class AppSettings {
     var aiProvider: AIProvider { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
     var claudeModel: String { didSet { defaults.set(claudeModel, forKey: Keys.claudeModel) } }
     var voiceLanguage: VoiceLanguage { didSet { defaults.set(voiceLanguage.rawValue, forKey: Keys.voiceLanguage) } }
+    /// The language meetings are transcribed in: the last one picked in the "New meeting"
+    /// sheet (dictation has its own, `voiceLanguage`).
+    var meetingLanguage: VoiceLanguage { didSet { defaults.set(meetingLanguage.rawValue, forKey: Keys.meetingLanguage) } }
+    /// Keep each meeting's audio on this Mac, so it can be transcribed again later.
+    var keepMeetingAudio: Bool { didSet { defaults.set(keepMeetingAudio, forKey: Keys.keepMeetingAudio) } }
     /// The keys that start and stop dictation from any app.
     var dictationTrigger: DictationTrigger { didSet { defaults.set(dictationTrigger.rawValue, forKey: Keys.dictationTrigger) } }
     /// Where dictation started with those keys ends up.
@@ -165,6 +177,8 @@ final class AppSettings {
         static let dictationTrigger = "voice.trigger"
         static let dictationDestination = "voice.destination"
         static let recordSystemAudio = "voice.recordSystemAudio"
+        static let meetingLanguage = "voice.meetingLanguage"
+        static let keepMeetingAudio = "voice.keepMeetingAudio"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -182,10 +196,13 @@ final class AppSettings {
         aiProvider = AIProvider(rawValue: defaults.string(forKey: Keys.aiProvider) ?? "") ?? .apple
         claudeModel = defaults.string(forKey: Keys.claudeModel) ?? ClaudeClient.defaultModel
         claudeKeyPresent = Keychain.read(Self.claudeKeyAccount) != nil
-        voiceLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.voiceLanguage) ?? "") ?? .system
+        let storedVoiceLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.voiceLanguage) ?? "") ?? .system
+        voiceLanguage = storedVoiceLanguage
         dictationTrigger = DictationTrigger(rawValue: defaults.string(forKey: Keys.dictationTrigger) ?? "") ?? .bothCommands
         dictationDestination = DictationDestination(rawValue: defaults.string(forKey: Keys.dictationDestination) ?? "") ?? .whereTyping
         recordSystemAudio = defaults.object(forKey: Keys.recordSystemAudio) as? Bool ?? true
+        meetingLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.meetingLanguage) ?? "") ?? storedVoiceLanguage
+        keepMeetingAudio = defaults.object(forKey: Keys.keepMeetingAudio) as? Bool ?? true
     }
 
     /// Minimum hour height when fitting; below this the grid scrolls instead.

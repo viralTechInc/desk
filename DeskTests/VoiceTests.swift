@@ -74,6 +74,44 @@ struct VoiceTests {
         #expect(again.dictationDestination == .claude)
     }
 
+    @Test func meetingLanguageStartsOnDictationsAndAudioIsKeptByDefault() {
+        let suite = "desk.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(VoiceLanguage.englishCA.rawValue, forKey: AppSettings.Keys.voiceLanguage)
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.meetingLanguage == .englishCA)
+        #expect(settings.keepMeetingAudio)
+        settings.meetingLanguage = .frenchCA
+        settings.keepMeetingAudio = false
+        let again = AppSettings(defaults: defaults)
+        #expect(again.meetingLanguage == .frenchCA)
+        #expect(again.voiceLanguage == .englishCA) // dictation keeps its own
+        #expect(!again.keepMeetingAudio)
+    }
+
+    @Test func languagesHaveEnglishNamesForTheCopilot() {
+        #expect(VoiceLanguage.frenchCA.englishName == "French")
+        #expect(VoiceLanguage.frenchFR.englishName == "French")
+        #expect(!VoiceLanguage.frenchCA.isEnglish)
+        #expect(VoiceLanguage.englishUS.isEnglish)
+    }
+
+    @Test func keptAudioIsFiledByMeeting() throws {
+        let recording = UUID(), meeting = UUID()
+        defer { MeetingAudio.delete(recording); MeetingAudio.delete(meeting) }
+        let folder = MeetingAudio.folder(for: recording)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: MeetingAudio.file(.them, in: folder))
+        #expect(MeetingAudio.hasAudio(recording))
+        MeetingAudio.adopt(recording: recording, as: meeting)
+        #expect(!MeetingAudio.hasAudio(recording))
+        #expect(MeetingAudio.tracks(for: meeting).map { $0.speaker } == [.them])
+        #expect(MeetingAudio.size(of: meeting) == 3)
+        MeetingAudio.delete(meeting)
+        #expect(!MeetingAudio.hasAudio(meeting))
+    }
+
     // MARK: Storage
 
     @Test func meetingsAreSavedLinkedAndDeleted() throws {

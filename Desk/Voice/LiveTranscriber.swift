@@ -18,7 +18,7 @@ enum VoiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailable: "On-device transcription needs macOS 26 or later."
-        case .languageUnsupported(let id): "This Mac can't transcribe \(id) on-device. Pick another language in Settings → Voice."
+        case .languageUnsupported(let id): "This Mac can't transcribe \(id) on-device. Pick another language."
         case .microphoneDenied: "Desk isn't allowed to use the microphone. Turn it on in System Settings → Privacy & Security → Microphone."
         case .noAudioFormat: "The speech model didn't accept any audio format."
         }
@@ -54,10 +54,7 @@ final class LiveTranscriber: @unchecked Sendable {
                                             reportingOptions: [.volatileResults, .fastResults],
                                             attributeOptions: [.audioTimeRange])
         let modules: [any SpeechModule] = [transcriber]
-        if await AssetInventory.status(forModules: modules) != .installed,
-           let request = try await AssetInventory.assetInstallationRequest(supporting: modules) {
-            try await request.downloadAndInstall()
-        }
+        try await Self.installModel(for: modules)
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules) else {
             throw VoiceError.noAudioFormat
         }
@@ -85,6 +82,44 @@ final class LiveTranscriber: @unchecked Sendable {
         }
         try await analyzer.prepareToAnalyze(in: format)
         try await analyzer.start(inputSequence: stream)
+    }
+
+    /// Downloads the speech model for these modules' language the first time it's used.
+    private static func installModel(for modules: [any SpeechModule]) async throws {
+        if await AssetInventory.status(forModules: modules) != .installed,
+           let request = try await AssetInventory.assetInstallationRequest(supporting: modules) {
+            try await request.downloadAndInstall()
+        }
+    }
+
+    /// Transcribes a recorded file (a kept meeting's audio) from start to end: the final
+    /// stretches of speech, timed in seconds from the start of the file.
+    static func transcribe(file url: URL, locale requested: Locale) async throws -> [(text: String, start: Double, end: Double)] {
+        guard SpeechTranscriber.isAvailable else { throw VoiceError.unavailable }
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: requested) else {
+            throw VoiceError.languageUnsupported(requested.identifier)
+        }
+        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [],
+                                            attributeOptions: [.audioTimeRange])
+        let modules: [any SpeechModule] = [transcriber]
+        try await installModel(for: modules)
+        let audio = try AVAudioFile(forReading: url)
+        let analyzer = SpeechAnalyzer(modules: modules)
+        let collect = Task.detached { () throws -> [(text: String, start: Double, end: Double)] in
+            var out: [(text: String, start: Double, end: Double)] = []
+            for try await result in transcriber.results where result.isFinal {
+                out.append((String(result.text.characters), result.range.start.seconds, result.range.end.seconds))
+            }
+            return out
+        }
+        do {
+            try await analyzer.start(inputAudioFile: audio, finishAfterFile: true)
+        } catch {
+            collect.cancel()
+            await analyzer.cancelAndFinishNow()
+            throw error
+        }
+        return try await collect.value
     }
 
     /// Hands one buffer of audio to the model, converting it to the model's format. Called
@@ -144,7 +179,7 @@ final class LiveTranscriber: @unchecked Sendable {
 }
 
 /// Gives the converter its one input buffer, then says there's no more for now.
-private final class OneShotInput: @unchecked Sendable {
+final class OneShotInput: @unchecked Sendable {
     private var buffer: AVAudioPCMBuffer?
     init(_ buffer: AVAudioPCMBuffer) { self.buffer = buffer }
     func take() -> AVAudioPCMBuffer? {

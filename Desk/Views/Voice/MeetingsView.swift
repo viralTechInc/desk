@@ -72,11 +72,15 @@ struct MeetingsPage: View {
         }
         .alert("Delete this transcript?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                presenting: confirmDelete) { m in
-            Button("Delete", role: .destructive) { store.deleteMeeting(m.id) }
+            Button("Delete", role: .destructive) {
+                store.deleteMeeting(m.id)
+                MeetingAudio.delete(m.id)
+            }
             Button("Cancel", role: .cancel) {}
         } message: { m in
-            Text(m.projectID == nil ? "“\(m.title)” will be removed from Desk. This can't be undone."
-                 : "“\(m.title)” will be removed from Meetings. Its page in Projects › Meetings stays. This can't be undone.")
+            let audio = MeetingAudio.hasAudio(m.id) ? " Its audio is deleted too." : ""
+            Text(m.projectID == nil ? "“\(m.title)” will be removed from Desk.\(audio) This can't be undone."
+                 : "“\(m.title)” will be removed from Meetings. Its page in Projects › Meetings stays.\(audio) This can't be undone.")
         }
     }
 
@@ -92,6 +96,35 @@ struct MeetingsPage: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: Theme.radius).fill(Theme.surfaceRaised))
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.hairline))
+    }
+
+    /// Transcribe again from the kept audio, in a language picked here, and find the files.
+    @ViewBuilder private func audioControls(_ m: MeetingRecord) -> some View {
+        if voice.retranscribing.contains(m.id) {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Transcribing again…").font(Theme.caption).foregroundStyle(Theme.inkMuted)
+            }
+        } else if MeetingAudio.hasAudio(m.id) {
+            Menu {
+                Section("Transcribe the audio again in") {
+                    ForEach(VoiceLanguage.allCases) { language in
+                        Button(language.label) { voice.retranscribe(m, in: language) }
+                    }
+                }
+                Divider()
+                Button("Show Audio in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(MeetingAudio.tracks(for: m.id).map { $0.url })
+                }
+            } label: {
+                Label("Transcribe Again", systemImage: "waveform.badge.magnifyingglass")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(!VoiceController.isSupported)
+            .help("The audio of this meeting is kept on this Mac (\(MeetingAudio.sizeText(of: m.id))). Transcribe it again in another language; the transcript is replaced.")
+            .accessibilityIdentifier("meetings.retranscribe")
+        }
     }
 
     private func detail(_ m: MeetingRecord) -> some View {
@@ -119,6 +152,7 @@ struct MeetingsPage: View {
             HStack {
                 Button(role: .destructive) { confirmDelete = m } label: { Text("Delete…") }
                     .buttonStyle(QuietButtonStyle())
+                audioControls(m)
                 Spacer()
                 if let pid = m.projectID, store.projectRecord(pid) != nil {
                     Button("Open in Projects") { appState.showProjects(selecting: pid) }
