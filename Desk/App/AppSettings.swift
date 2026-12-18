@@ -196,11 +196,12 @@ final class AppSettings {
         aiProvider = AIProvider(rawValue: defaults.string(forKey: Keys.aiProvider) ?? "") ?? .apple
         claudeModel = defaults.string(forKey: Keys.claudeModel) ?? ClaudeClient.defaultModel
         claudeKeyPresent = Keychain.read(Self.claudeKeyAccount) != nil
-        voiceLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.voiceLanguage) ?? "") ?? .system
+        let storedVoiceLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.voiceLanguage) ?? "") ?? .system
+        voiceLanguage = storedVoiceLanguage
         dictationTrigger = DictationTrigger(rawValue: defaults.string(forKey: Keys.dictationTrigger) ?? "") ?? .bothCommands
         dictationDestination = DictationDestination(rawValue: defaults.string(forKey: Keys.dictationDestination) ?? "") ?? .whereTyping
         recordSystemAudio = defaults.object(forKey: Keys.recordSystemAudio) as? Bool ?? true
-        meetingLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.meetingLanguage) ?? "") ?? voiceLanguage
+        meetingLanguage = VoiceLanguage(rawValue: defaults.string(forKey: Keys.meetingLanguage) ?? "") ?? storedVoiceLanguage
         keepMeetingAudio = defaults.object(forKey: Keys.keepMeetingAudio) as? Bool ?? true
     }
 
