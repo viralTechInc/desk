@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Before a recording starts: what the meeting is about, and whether the AI copilot listens
-/// along (with questions and instructions written ahead of time) or it's just recorded.
+/// Before a recording starts: what the meeting is about, the language it's held in, and
+/// whether the AI copilot listens along (with questions and instructions written ahead of time) or it's just recorded.
 struct MeetingSetupSheet: View {
     @Environment(VoiceController.self) private var voice
     @Environment(\.dismiss) private var dismiss
@@ -29,6 +29,16 @@ struct MeetingSetupSheet: View {
                     .accessibilityIdentifier("meetingSetup.about")
             }
 
+            field("Language spoken") {
+                Picker("Language spoken", selection: $plan.language) {
+                    ForEach(VoiceLanguage.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("meetingSetup.language")
+            }
+
             Picker("Mode", selection: $plan.mode) {
                 ForEach(MeetingMode.allCases, id: \.self) { Text($0.label).tag($0) }
             }
@@ -44,7 +54,7 @@ struct MeetingSetupSheet: View {
                 }
                 copilotFootnote
             } else {
-                Text("Your microphone and the call's audio are transcribed on this Mac. Nothing is sent anywhere.")
+                Text("Your microphone and the call's audio are transcribed on this Mac, in the language above. Nothing is sent anywhere.")
                     .font(Theme.caption).foregroundStyle(Theme.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }

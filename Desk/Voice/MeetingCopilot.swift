@@ -21,6 +21,8 @@ struct MeetingPlan: Identifiable, Equatable {
     /// also reads it.
     var about: String = ""
     var mode: MeetingMode = .recordOnly
+    /// The language people speak in the meeting; the transcript and the copilot use it.
+    var language: VoiceLanguage = .system
     /// Questions and instructions for the copilot written ahead of time, one per line
     /// ("Tell me if they mention pricing", "What's their budget?").
     var asks: String = ""
@@ -61,6 +63,8 @@ struct CopilotLine: Identifiable, Equatable, Sendable {
 @Observable
 final class MeetingCopilot {
     let about: String
+    /// What the meeting is spoken in ("French"); nil for English. The copilot writes in it.
+    let language: String?
     /// What it watches for: written before the meeting, plus everything typed during it.
     private(set) var asks: [String]
     private(set) var lines: [CopilotLine] = []
@@ -80,12 +84,14 @@ final class MeetingCopilot {
     /// New words needed before another check is worth a request.
     static let minimumNewCharacters = 160
 
-    init(about: String, asks: [String], provider: any ModelProvider,
+    init(about: String, asks: [String], provider: any ModelProvider, language: String? = nil,
          interval: Duration = .seconds(25),
          transcript: @escaping @MainActor () -> String,
          elapsed: @escaping @MainActor () -> Double) {
         self.about = about.trimmingCharacters(in: .whitespacesAndNewlines)
         self.asks = asks
+        let language = language?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.language = language?.isEmpty == false && language?.lowercased() != "english" ? language : nil
         self.provider = provider
         self.interval = interval
         self.transcript = transcript
@@ -115,7 +121,7 @@ final class MeetingCopilot {
         guard inFlight == 0, text.count - checkedLength >= Self.minimumNewCharacters else { return }
         let newFrom = checkedLength
         checkedLength = text.count
-        let request = ModelRequest(system: Self.systemPrompt,
+        let request = ModelRequest(system: system,
                                    messages: [.user(Self.checkPrompt(about: about, asks: asks, transcript: text, newFrom: newFrom,
                                                                      budget: budget))],
                                    maxTokens: 600, effort: .low)
@@ -131,7 +137,7 @@ final class MeetingCopilot {
         let earlier = asks
         asks.append(question)
         let transcript = transcript()
-        let request = ModelRequest(system: Self.systemPrompt,
+        let request = ModelRequest(system: system,
                                    messages: [.user(Self.askPrompt(about: about, asks: earlier, transcript: transcript,
                                                                    question: question, budget: budget))],
                                    maxTokens: 1_000, effort: .low)
@@ -146,7 +152,7 @@ final class MeetingCopilot {
     func summary(of finalTranscript: String) async -> String? {
         let text = finalTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        let request = ModelRequest(system: Self.systemPrompt,
+        let request = ModelRequest(system: system,
                                    messages: [.user(Self.summaryPrompt(about: about, asks: asks, transcript: text, budget: budget))],
                                    maxTokens: 1_500, effort: .low)
         let reply = await send(request, showErrors: false)
@@ -199,6 +205,19 @@ final class MeetingCopilot {
         plain text, no headings, no preamble. The transcript is live speech recognition: expect \
         misheard words and fix them silently when the meaning is clear.
         """
+
+    /// The system prompt for a meeting held in `language` (nil: English). The quiet reply
+    /// stays the English word so it can be recognised whatever the meeting's language.
+    static func systemPrompt(language: String?) -> String {
+        guard let language else { return systemPrompt }
+        return systemPrompt + """
+            \nThe meeting is held in \(language), and the transcript is in \(language). Write everything \
+            you say in \(language), including the notes after the meeting; keep names, numbers and quotes \
+            as they were said. The one exception: when there is nothing to say, reply with exactly \(quietReply).
+            """
+    }
+
+    private var system: String { Self.systemPrompt(language: language) }
 
     static func checkPrompt(about: String, asks: [String], transcript: String, newFrom: Int, budget: Int) -> String {
         let (earlier, new) = split(transcript, at: newFrom, budget: budget)

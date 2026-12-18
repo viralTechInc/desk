@@ -7,6 +7,7 @@ struct VoiceSettingsView: View {
     @State private var autoPaste = ClaudeHandoff.canAutoPaste
     @State private var shortcutTaken = false
     @State private var systemAudioAllowed = RecordingPermissions.systemAudioAllowed
+    @State private var audioSize = MeetingAudio.sizeText()
 
     var body: some View {
         @Bindable var settings = settings
@@ -57,10 +58,13 @@ struct VoiceSettingsView: View {
                 }
             }
             Section("Language") {
-                Picker("I speak", selection: $settings.voiceLanguage) {
+                Picker("Dictation", selection: $settings.voiceLanguage) {
                     ForEach(VoiceLanguage.allCases) { Text($0.label).tag($0) }
                 }
-                Text("Transcription happens on this Mac, one language at a time. The first time you use a language, macOS downloads its speech model.")
+                Picker("Meetings", selection: $settings.meetingLanguage) {
+                    ForEach(VoiceLanguage.allCases) { Text($0.label).tag($0) }
+                }
+                Text("Transcription happens on this Mac, one language at a time. Each meeting's language is picked in the New meeting sheet; this is the one it starts on. The first time you use a language, macOS downloads its speech model.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -88,7 +92,22 @@ struct VoiceSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text("Start from a meeting's popover on the timeline, the footer's record button, or Notebook ▸ Record Meeting. The transcript is saved on the meeting; no audio is kept.")
+                Toggle("Keep the audio", isOn: $settings.keepMeetingAudio)
+                Text(settings.keepMeetingAudio
+                     ? "Each meeting's sound is saved on this Mac (about 30 MB an hour for each side), so you can transcribe it again later in another language from the Meetings page. It's never synced or shared. Deleting a meeting deletes its audio."
+                     : "Only the transcript is saved. A meeting recorded in the wrong language can't be transcribed again.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LabeledContent("Audio kept") {
+                    HStack(spacing: 6) {
+                        Text(audioSize).foregroundStyle(.secondary)
+                        Button("Show in Finder") {
+                            try? FileManager.default.createDirectory(at: MeetingAudio.root, withIntermediateDirectories: true)
+                            NSWorkspace.shared.open(MeetingAudio.root)
+                        }
+                    }
+                }
+                Text("Start from a meeting's popover on the timeline, the footer's record button, or Notebook ▸ Record Meeting. The transcript is saved on the meeting.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -98,6 +117,7 @@ struct VoiceSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             autoPaste = ClaudeHandoff.canAutoPaste
             systemAudioAllowed = RecordingPermissions.systemAudioAllowed
+            audioSize = MeetingAudio.sizeText()
         }
         .onAppear { shortcutTaken = settings.dictationTrigger == .controlOptionD && VoiceController.isSupported && !voice.shortcutIsActive }
     }

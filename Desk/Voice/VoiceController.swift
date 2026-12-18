@@ -74,6 +74,10 @@ final class VoiceController {
     private(set) var meetingAbout = ""
     /// The AI listening along, when the meeting was started with it.
     private(set) var copilot: MeetingCopilot?
+    /// The language the meeting being recorded is transcribed in.
+    private(set) var meetingLanguage: VoiceLanguage = .system
+    /// Meetings being transcribed again from their kept audio right now.
+    private(set) var retranscribing: Set<UUID> = []
     /// The model the copilot uses (the Chat page's choice); nil when none is set up.
     @ObservationIgnored var copilotProvider: (@MainActor () -> (any ModelProvider)?)?
 
@@ -101,6 +105,10 @@ final class VoiceController {
     @ObservationIgnored private var streams: [Speaker: any SpeechStream] = [:]
     @ObservationIgnored private var eventTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var meetingEventID: String?
+    /// The folder the meeting's audio is being written to (renamed to the meeting's id once
+    /// it's saved), and the two files' writers.
+    @ObservationIgnored private var recordingID: UUID?
+    @ObservationIgnored private var audioWriters: [Speaker: AudioTrackWriter] = [:]
     @ObservationIgnored private var keyDownAt: Date?
     @ObservationIgnored private var startedByThisPress = false
     /// A stop asked for while still starting up; applied once the microphone is live.
@@ -268,7 +276,8 @@ final class VoiceController {
         }
         let event = event ?? currentCalendarMeeting()
         let mode = MeetingMode(rawValue: UserDefaults.standard.string(forKey: Self.lastModeKey) ?? "") ?? .recordOnly
-        meetingPlan = MeetingPlan(title: event?.displayTitle ?? "", mode: mode, eventIdentifier: event?.eventIdentifier)
+        meetingPlan = MeetingPlan(title: event?.displayTitle ?? "", mode: mode, language: settings.meetingLanguage,
+                                  eventIdentifier: event?.eventIdentifier)
         NSApp.activate()
     }
 
@@ -283,10 +292,11 @@ final class VoiceController {
     func startMeeting(_ plan: MeetingPlan) {
         meetingPlan = nil
         UserDefaults.standard.set(plan.mode.rawValue, forKey: Self.lastModeKey)
+        settings.meetingLanguage = plan.language
         let title = plan.title.trimmingCharacters(in: .whitespacesAndNewlines)
         startRecording(eventID: plan.eventIdentifier,
                        title: title.isEmpty ? "Meeting at \(Date().formatted(date: .omitted, time: .shortened))" : title,
-                       about: plan.about, copilotAsks: plan.mode == .copilot ? plan.askList : nil)
+                       about: plan.about, language: plan.language, copilotAsks: plan.mode == .copilot ? plan.askList : nil)
     }
 
     /// Starts a plain recording at once, with no sheet.
@@ -294,7 +304,7 @@ final class VoiceController {
         let event = event ?? currentCalendarMeeting()
         startRecording(eventID: event?.eventIdentifier,
                        title: event?.displayTitle ?? "Meeting at \(Date().formatted(date: .omitted, time: .shortened))",
-                       about: "", copilotAsks: nil)
+                       about: "", language: settings.meetingLanguage, copilotAsks: nil)
     }
 
     /// Something typed in the copilot column during the meeting.
@@ -304,7 +314,7 @@ final class VoiceController {
     }
 
     /// `copilotAsks`: nil for a plain recording; otherwise the copilot listens, starting with these.
-    private func startRecording(eventID: String?, title: String, about: String, copilotAsks: [String]?) {
+    private func startRecording(eventID: String?, title: String, about: String, language: VoiceLanguage, copilotAsks: [String]?) {
         guard phase == .idle else {
             if isRecordingMeeting { show(Notice(text: "Already recording.", kind: .info)) }
             return
@@ -312,11 +322,13 @@ final class VoiceController {
         meetingEventID = eventID
         meetingTitle = title
         meetingAbout = about.trimmingCharacters(in: .whitespacesAndNewlines)
+        meetingLanguage = language
         copilot?.stop()
         copilot = nil
         if let copilotAsks {
             if let provider = copilotProvider?() {
                 copilot = MeetingCopilot(about: meetingAbout, asks: copilotAsks, provider: provider,
+                                         language: language.isEnglish ? nil : language.englishName,
                                          transcript: { [weak self] in TranscriptFormatter.text(self?.meetingSegments ?? []) },
                                          elapsed: { [weak self] in Date().timeIntervalSince(self?.meetingStartedAt ?? Date()) })
             }
@@ -327,6 +339,8 @@ final class VoiceController {
         micOnlyReason = nil
         micOnlyNeedsPermission = false
         notice = nil
+        audioWriters = [:]
+        recordingID = settings.keepMeetingAudio ? UUID() : nil
         phase = .preparingMeeting
         if missingModel {
             show(Notice(text: "Recording without the copilot: no AI model is set up. Add one on the Chat page.", kind: .warning))
@@ -334,11 +348,15 @@ final class VoiceController {
         Task {
             do {
                 guard await MicrophoneCapture.requestAccess() else { throw VoiceError.microphoneDenied }
-                let me = try await startStream(for: .me) { event in self.handleMeeting(event, from: .me) }
-                if settings.recordSystemAudio { await startSystemAudio() }
+                let me = try await startStream(for: .me, locale: language.locale) { event in self.handleMeeting(event, from: .me) }
+                if settings.recordSystemAudio { await startSystemAudio(locale: language.locale) }
                 guard phase == .preparingMeeting else { await tearDown(); return }
                 let mic = MicrophoneCapture()
-                try mic.start { buffer in me.append(buffer) }
+                let meFile = audioWriter(for: .me)
+                try mic.start { buffer in
+                    me.append(buffer)
+                    meFile?.append(buffer)
+                }
                 self.mic = mic
                 meetingStartedAt = Date()
                 phase = .recording
@@ -353,16 +371,24 @@ final class VoiceController {
         }
     }
 
-    private func startSystemAudio() async {
+    private func startSystemAudio(locale: Locale) async {
         do {
-            let them = try await startStream(for: .them) { [weak self] event in self?.handleMeeting(event, from: .them) }
+            let them = try await startStream(for: .them, locale: locale) { [weak self] event in self?.handleMeeting(event, from: .them) }
             let capture = SystemAudioCapture()
+            let themFile = audioWriter(for: .them)
             do {
-                try await capture.start { buffer in them.append(buffer) }
+                try await capture.start { buffer in
+                    them.append(buffer)
+                    themFile?.append(buffer)
+                }
                 systemAudio = capture
             } catch {
                 await them.cancel()
                 streams[.them] = nil
+                if let file = audioWriters.removeValue(forKey: .them) {
+                    file.close()
+                    try? FileManager.default.removeItem(at: file.url)
+                }
                 if RecordingPermissions.isNotAllowed(error) || !RecordingPermissions.systemAudioAllowed {
                     // Telling people to "start again" sent them in a loop: macOS only applies the
                     // switch when Desk starts, so the copy that's open keeps being refused.
@@ -395,15 +421,21 @@ final class VoiceController {
             }
             let transcript = TranscriptFormatter.text(meetingSegments)
             let startedAt = meetingStartedAt ?? Date()
+            let recording = closeAudio()
             await tearDown()
             phase = .idle
             meetingStartedAt = nil
             meetingPartial = [:]
             let copilot = self.copilot
             self.copilot = nil
-            guard !transcript.isEmpty else { show(Notice(text: "Nothing was heard, so nothing was saved.", kind: .info)); return }
+            guard !transcript.isEmpty else {
+                if let recording { MeetingAudio.delete(recording) }
+                show(Notice(text: "Nothing was heard, so nothing was saved.", kind: .info))
+                return
+            }
             let saved = store.addMeeting(title: meetingTitle, eventIdentifier: meetingEventID, startedAt: startedAt,
                                          endedAt: Date(), transcript: transcript, about: meetingAbout, copilotNotes: copilot?.log)
+            if let recording { MeetingAudio.adopt(recording: recording, as: saved.id) }
             if micOnlyNeedsPermission && !RecordingPermissions.systemAudioAllowed {
                 show(Notice(text: "Transcript saved: \(saved.title), your side only. To record the others next time, turn on Desk in Screen & System Audio Recording, then quit and reopen Desk.",
                             kind: .warning, meetingID: saved.id, fix: .openSystemAudioSettings))
@@ -437,6 +469,66 @@ final class VoiceController {
         let candidates = calendarService.events(in: today...today, calendar: cal)
             .filter { !$0.isAllDay && $0.origin == .calendar && $0.startMinutes - 5 <= minute && minute < $0.endMinutes }
         return candidates.first(where: { $0.conference != nil }) ?? candidates.first
+    }
+
+    // MARK: Kept audio
+
+    /// The file one side of the meeting is written to, when audio is being kept.
+    private func audioWriter(for speaker: Speaker) -> AudioTrackWriter? {
+        guard let recordingID else { return nil }
+        let writer = AudioTrackWriter(url: MeetingAudio.file(speaker, in: MeetingAudio.folder(for: recordingID)))
+        audioWriters[speaker] = writer
+        return writer
+    }
+
+    /// Finishes the audio files; returns the recording's id when there was one.
+    private func closeAudio() -> UUID? {
+        audioWriters.values.forEach { $0.close() }
+        audioWriters = [:]
+        defer { recordingID = nil }
+        return recordingID
+    }
+
+    /// Transcribes a saved meeting again from its kept audio, in `language`, and replaces its
+    /// transcript. When the copilot had written notes, it writes new ones from the new
+    /// transcript (the earlier notes are kept below them).
+    func retranscribe(_ meeting: MeetingRecord, in language: VoiceLanguage) {
+        guard !retranscribing.contains(meeting.id) else { return }
+        let tracks = MeetingAudio.tracks(for: meeting.id)
+        guard !tracks.isEmpty else {
+            show(Notice(text: "This meeting's audio wasn't kept, so it can't be transcribed again.", kind: .warning))
+            return
+        }
+        guard #available(macOS 26, *) else { show(Notice(text: VoiceError.unavailable.localizedDescription, kind: .warning)); return }
+        retranscribing.insert(meeting.id)
+        Task {
+            defer { retranscribing.remove(meeting.id) }
+            do {
+                var segments: [TranscriptSegment] = []
+                for track in tracks {
+                    for piece in try await LiveTranscriber.transcribe(file: track.url, locale: language.locale) {
+                        segments.append(TranscriptSegment(speaker: track.speaker, start: piece.start, end: piece.end, text: piece.text))
+                    }
+                }
+                let transcript = TranscriptFormatter.text(segments)
+                guard !transcript.isEmpty else {
+                    show(Notice(text: "No words were found in this meeting's audio in \(language.label).", kind: .warning, meetingID: meeting.id))
+                    return
+                }
+                store.setMeetingTranscript(meeting.id, to: transcript)
+                show(Notice(text: "Transcribed again in \(language.label): \(meeting.title).", kind: .success, meetingID: meeting.id))
+                if let old = meeting.copilotNotes, !old.isEmpty, let provider = copilotProvider?() {
+                    let copilot = MeetingCopilot(about: meeting.about ?? "", asks: [], provider: provider,
+                                                 language: language.isEnglish ? nil : language.englishName,
+                                                 transcript: { transcript }, elapsed: { 0 })
+                    if let summary = await copilot.summary(of: transcript) {
+                        store.setMeetingCopilotNotes(meeting.id, to: "\(summary)\n\n———\n\nEarlier notes, from the first transcript:\n\n\(old)")
+                    }
+                }
+            } catch {
+                show(Notice(text: error.localizedDescription, kind: .warning, meetingID: meeting.id))
+            }
+        }
     }
 
     // MARK: Shared
@@ -489,10 +581,11 @@ final class VoiceController {
         Task { await tearDown() }
     }
 
-    private func startStream(for speaker: Speaker,
+    /// `locale`: nil for dictation's language (Settings → Voice).
+    private func startStream(for speaker: Speaker, locale: Locale? = nil,
                              onEvent: @escaping @MainActor (TranscriptionEvent) -> Void) async throws -> any SpeechStream {
         guard #available(macOS 26, *) else { throw VoiceError.unavailable }
-        let transcriber = try await LiveTranscriber.make(locale: settings.voiceLanguage.locale)
+        let transcriber = try await LiveTranscriber.make(locale: locale ?? settings.voiceLanguage.locale)
         let (events, continuation) = AsyncStream<TranscriptionEvent>.makeStream()
         // One consumer per stream keeps the events in order.
         eventTasks.append(Task { @MainActor in
@@ -519,6 +612,8 @@ final class VoiceController {
         mic = nil
         await systemAudio?.stop()
         systemAudio = nil
+        // Audio still open here belongs to a recording that won't be saved.
+        if let recording = closeAudio() { MeetingAudio.delete(recording) }
         for stream in streams.values { await stream.cancel() }
         streams = [:]
         finishers.forEach { $0() }
