@@ -30,6 +30,9 @@ struct MeetingLiveView: View {
                             .font(Theme.caption.monospacedDigit()).foregroundStyle(Theme.inkMuted)
                     }
                 }
+                Text(voice.meetingLanguage.label)
+                    .font(Theme.caption).foregroundStyle(Theme.inkFaint)
+                    .help("The language this meeting is transcribed in")
                 Spacer()
                 Button { voice.stopMeeting() } label: { Label("Stop & Save", systemImage: "stop.circle.fill") }
                     .buttonStyle(QuietButtonStyle(prominent: true))

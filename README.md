@@ -340,8 +340,9 @@ throwaway copy (screenshots, scripts) from reading the Claude key in your login 
 
 ## Voice: talk to Claude, transcribe meetings
 
-Needs macOS 26 or later (Apple's on-device speech model). Nothing leaves the Mac and no audio
-is kept, only text.
+Needs macOS 26 or later (Apple's on-device speech model). Nothing leaves the Mac. Meeting
+audio is kept on the Mac (Settings → Voice → Keep the audio) so a meeting can be transcribed
+again; it's never synced, shared or put in backups.
 
 - **Dictation**: while Desk is open, press **both ⌘ keys together** in any app, talk, and press
   them again (or hold them, talk, and let go). A strip at the bottom of the screen shows the
@@ -357,8 +358,14 @@ is kept, only text.
   is saved on that calendar event (or as an ad-hoc meeting). Find them all on the **Meetings**
   page (sidebar, or ⌘5), where you can copy one or send it to Claude. Transcripts are in your
   backups but never in the partner share.
-- **Language**: Settings → Voice. It's one language at a time (English or French, US/Canada/
-  France), and macOS downloads the speech model the first time.
+- **Language**: each meeting's language is picked in the New meeting sheet (English or French,
+  US/Canada/France), and the AI copilot writes its notes in that language. Dictation's language
+  is in Settings → Voice. It's one language at a time, and macOS downloads the speech model the
+  first time.
+- **Transcribe again**: on the Meetings page, **Transcribe Again** runs a meeting's kept audio
+  through the speech model in the language you pick and replaces the transcript (handy when a
+  meeting was recorded in the wrong language). If the copilot had written notes, it writes new
+  ones from the new transcript and keeps the old ones below.
 - **After you turn on Screen & System Audio Recording, reopen Desk**: macOS only applies that
   switch when Desk starts, so the copy that's already open keeps recording your side only.
   Settings → Voice shows whether this copy may record the Mac's audio, with Open Settings and

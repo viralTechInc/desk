@@ -95,6 +95,24 @@ struct MeetingCopilotTests {
         #expect(summary?.hasPrefix("Summary:") == true)
     }
 
+    @Test func aFrenchMeetingGetsFrenchNotes() async {
+        #expect(MeetingCopilot.systemPrompt(language: nil) == MeetingCopilot.systemPrompt)
+        let french = MeetingCopilot.systemPrompt(language: "French")
+        #expect(french.contains("held in French"))
+        #expect(french.contains("exactly \(MeetingCopilot.quietReply)"))
+
+        let provider = ScriptedProvider(replies: [ScriptedProvider.say("Résumé : un appel court.")])
+        let copilot = MeetingCopilot(about: "", asks: [], provider: provider, language: "French",
+                                     transcript: { "[0:00] Them: Bonjour" }, elapsed: { 0 })
+        _ = await copilot.summary(of: "[0:00] Them: Bonjour")
+        #expect(provider.requests.first?.system.contains("held in French") == true)
+
+        // English needs no note.
+        let english = MeetingCopilot(about: "", asks: [], provider: ScriptedProvider(replies: []), language: "English",
+                                     transcript: { "" }, elapsed: { 0 })
+        #expect(english.language == nil)
+    }
+
     @Test func aModelErrorIsShownButNotSaved() async {
         let provider = ScriptedProvider(replies: [])
         let copilot = MeetingCopilot(about: "", asks: ["x"], provider: provider,
@@ -131,6 +149,9 @@ struct MeetingCopilotTests {
         // The summary that arrives later rewrites the untouched page; renaming carries over.
         store.setMeetingCopilotNotes(first.id, to: "Summary: they want a quote.")
         #expect(store.projectRecord(acme.id)?.notes.contains("AI copilot\nSummary: they want a quote.") == true)
+        store.setMeetingTranscript(first.id, to: "[0:00] Me: Bonjour")
+        #expect(store.projectRecord(acme.id)?.notes.hasSuffix("Transcript\n[0:00] Me: Bonjour") == true)
+        #expect(store.meetingRecords().first { $0.id == first.id }?.transcript == "[0:00] Me: Bonjour")
         store.renameMeeting(first.id, to: "Acme pricing")
         #expect(store.projectRecord(acme.id)?.title == "Acme pricing")
 

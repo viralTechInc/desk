@@ -647,6 +647,20 @@ final class PlannerStore {
         commit()
     }
 
+    /// A new transcript for a meeting (transcribed again from its kept audio). Its page in
+    /// Projects follows while nobody has edited it.
+    func setMeetingTranscript(_ id: UUID, to transcript: String) {
+        guard let note = fetchMeeting(id) else { return }
+        let pageBefore = note.record.projectNotes
+        note.transcript = transcript
+        if let pid = note.projectID, let p = fetchProject(pid), p.notes == pageBefore {
+            p.notes = note.record.projectNotes
+            p.updatedAt = now()
+            projectEditors[pid]?.load(title: p.title, notes: p.notes, tasks: p.tasks)
+        }
+        commit()
+    }
+
     func renameMeeting(_ id: UUID, to title: String) {
         guard let note = fetchMeeting(id) else { return }
         // The page in Projects follows while it still has the meeting's name.
