@@ -246,7 +246,7 @@ private struct SharingPreview: View {
 
     var body: some View {
         let pieces = chat.picked.compactMap { context.piece($0) }.filter { !chat.wasSent($0) }
-        let text = ChatContext.preamble(pieces)
+        let text = chat.todayLine + ChatContext.preamble(pieces)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("What goes with your next message").font(.headline)
@@ -261,12 +261,12 @@ private struct SharingPreview: View {
                     .foregroundStyle(.secondary)
             }
             Text(chat.access == .pickedOnly
-                 ? "Nothing else from your Desk is sent: the model has no way to open other items."
+                 ? "Nothing else from your Desk is sent: the model has no way to open other items or see your calendar."
                  : "\(chat.access.label): the model can also open items on its own during the chat. Choose “Only what I pick” to prevent that.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             ScrollView {
-                Text(text.isEmpty ? "Nothing new. Items already sent in this chat aren't sent again unless they change." : text + "(your message)")
+                Text(text + "(your message)")
                     .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
