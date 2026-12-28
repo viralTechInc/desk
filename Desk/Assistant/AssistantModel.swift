@@ -21,7 +21,7 @@ struct PendingApproval: Identifiable {
 
     var summary: String {
         let args = call.arguments.objectValue ?? [:]
-        let detail = ["path", "from", "to", "project", "name"].compactMap { key in args[key]?.stringValue.map { "\(key): \($0)" } }
+        let detail = ["path", "from", "to", "project", "name", "title", "date", "start", "end"].compactMap { key in args[key]?.stringValue.map { "\(key): \($0)" } }
         return ([AssistantModel.label(for: call.name)] + detail).joined(separator: "\n")
     }
 }
@@ -212,7 +212,7 @@ final class AssistantModel {
         let fresh = sharing.filter { !wasSent($0) }
         lines.append(AssistantLine(kind: .user, text: trimmed, imageCount: images.count, shared: fresh.map(\.title)))
         for piece in fresh { sentFingerprints[piece.source] = piece.text.hashValue }
-        let outgoing = ChatContext.preamble(fresh) + (trimmed.isEmpty ? "(see the attached image)" : trimmed)
+        let outgoing = todayLine + ChatContext.preamble(fresh) + (trimmed.isEmpty ? "(see the attached image)" : trimmed)
         isWorking = true
         task = Task { [weak self] in
             guard let self else { return }
@@ -231,6 +231,12 @@ final class AssistantModel {
             }
             self.isWorking = false
         }
+    }
+
+    /// The date line that goes in front of every message, so the model knows which day
+    /// “tomorrow” is.
+    var todayLine: String {
+        CalendarTools.today(store?.now() ?? Date(), calendar: store?.calendar ?? DeskCalendar())
     }
 
     private func currentSession(_ config: ProviderConfig) throws -> AgentSession {
@@ -276,6 +282,9 @@ final class AssistantModel {
 
     nonisolated static func target(of call: ToolCall) -> String? {
         let args = call.arguments.objectValue ?? [:]
+        if call.name == CalendarTools.addName {
+            return ["title", "date", "start"].compactMap { args[$0]?.stringValue }.joined(separator: " · ")
+        }
         if let from = args["from"]?.stringValue, let to = args["to"]?.stringValue { return "\(from) → \(to)" }
         for key in ["path", "project", "title", "name", "query", "topic"] {
             if let v = args[key]?.stringValue, !v.isEmpty { return v }
@@ -301,6 +310,8 @@ final class AssistantModel {
         case "projects_add_notes": "Added to project notes"
         case "projects_add_tasks": "Added tasks"
         case "projects_move": "Moved a project"
+        case CalendarTools.addName: "Add to your calendar"
+        case CalendarTools.lookName: "Looked at your calendar"
         default: tool
         }
     }

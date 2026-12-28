@@ -24,9 +24,10 @@ struct ChatPiece: Identifiable, Hashable, Sendable {
 
 /// What the model may reach in a chat.
 enum ChatAccess: String, CaseIterable, Identifiable, Codable, Sendable {
-    /// Only the items the person picked are sent; the model has no tools.
+    /// Only the items the person picked are sent; the model can add events but sees nothing else.
     case pickedOnly
-    /// The model may also look through Projects and the library on its own, changing nothing.
+    /// The model may also look through Projects and the library on its own. It can add events
+    /// and changes nothing else.
     case canLook
     /// The model may look, file and organize; it asks before removing or overwriting.
     case canOrganize
@@ -43,9 +44,9 @@ enum ChatAccess: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var detail: String {
         switch self {
-        case .pickedOnly: "The model sees your messages and the items you pick, nothing else."
-        case .canLook: "It may also read your Projects and Desk Library on its own. It changes nothing."
-        case .canOrganize: "It may read, file and write notes. It asks before deleting or overwriting."
+        case .pickedOnly: "The model sees your messages and the items you pick, nothing else. It can add events to your calendar."
+        case .canLook: "It may also read your Projects and Desk Library and calendar on its own. It can add events, and changes nothing else."
+        case .canOrganize: "It may read, file and write notes, and add events to your calendar. It asks before deleting or overwriting."
         }
     }
 
