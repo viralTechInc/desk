@@ -103,6 +103,30 @@ struct SharingTests {
         #expect(PartnerDesk(file: decoded, url: URL(fileURLWithPath: "/tmp/x.desk.json")).sharedEvents.isEmpty)
     }
 
+    /// The test host opens an empty planner under the owner's preferences; it once replaced the
+    /// owner's shared file with that emptiness.
+    @Test func aThrowawayPlannerNeverTouchesTheRememberedFolder() throws {
+        #expect(DeskSchema.isHostingTests)
+        let folder = try tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let own = folder.appendingPathComponent("alex.desk.json")
+        try Data("the real planner".utf8).write(to: own)
+        let saved = defaults()
+        let bookmark = try folder.bookmarkData()
+        saved.set(bookmark, forKey: SharingService.Keys.bookmark)
+        saved.set("Alex", forKey: SharingService.Keys.displayName)
+
+        let store = try TestSupport.store()
+        let sharing = SharingService(store: store, defaults: saved, isAvailable: false)
+        sharing.publishNow()
+        sharing.setFolder(folder)
+        sharing.publishNow()
+
+        #expect(!sharing.isSharing)
+        #expect(try Data(contentsOf: own) == Data("the real planner".utf8))
+        #expect(saved.data(forKey: SharingService.Keys.bookmark) == bookmark)
+    }
+
     @Test func publishSharesCalendarEventsOnlyWhenEnabled() throws {
         let folder = try tempFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

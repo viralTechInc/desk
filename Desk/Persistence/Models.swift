@@ -344,10 +344,16 @@ enum DeskSchema {
     static let backupVersion = 1
 
     /// True when a developer override points Desk at a throwaway planner. Such a run must
-    /// never join the owner's device sync.
+    /// never join the owner's device sync or write to the folder shared with a partner.
     static var isScratchStore: Bool {
         let env = ProcessInfo.processInfo.environment
         return !(env["DESK_SCRATCH_STORE"] ?? "").isEmpty || !(env["DESK_STORE_PATH"] ?? "").isEmpty
+    }
+
+    /// True when the app was launched only to host unit tests. It then opens a planner that may
+    /// well be empty, under the same preferences as the owner's Desk.
+    static var isHostingTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
     /// Default on-disk location: ~/Library/Application Support/Desk/Desk.store
