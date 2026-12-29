@@ -2,12 +2,13 @@ import SwiftUI
 import Observation
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case day, week, projects, inbox, meetings, chat
+    case day, week, month, projects, inbox, meetings, chat
     var id: String { rawValue }
     var label: String {
         switch self {
         case .day: "Day"
         case .week: "Week"
+        case .month: "Month"
         case .projects: "Projects"
         case .inbox: "Inbox"
         case .meetings: "Meetings"
@@ -18,6 +19,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         switch self {
         case .day: "sun.max"
         case .week: "calendar"
+        case .month: "square.grid.3x3"
         case .projects: "folder"
         case .inbox: "tray"
         case .meetings: "waveform"
@@ -25,7 +27,16 @@ enum ViewMode: String, CaseIterable, Identifiable {
         }
     }
     /// Pages tied to a date (previous / next move through time).
-    var isDated: Bool { self == .day || self == .week }
+    var isDated: Bool { stepName != nil }
+    /// What previous / next moves by on a dated page.
+    var stepName: String? {
+        switch self {
+        case .day: "day"
+        case .week: "week"
+        case .month: "month"
+        case .projects, .inbox, .meetings, .chat: nil
+        }
+    }
 }
 
 enum FocusTarget: Equatable {
@@ -158,19 +169,39 @@ final class AppState {
 
     var weekDays: [LocalDate] { calendar.weekDays(containing: selectedDate) }
 
+    /// Whole weeks covering the month of the selected date.
+    var monthWeeks: [[LocalDate]] { calendar.monthGrid(containing: selectedDate) }
+
+    /// The days whose blocks the page on screen can show and select.
+    var visibleRange: ClosedRange<LocalDate> {
+        if viewMode == .month {
+            let weeks = monthWeeks
+            return weeks[0][0]...weeks[weeks.count - 1][6]
+        }
+        let days = weekDays
+        return days[0]...days[6]
+    }
+
     func goToToday() { select(today) }
     func goToTomorrow() { select(calendar.adding(days: 1, to: today)) }
 
     func goPrevious() {
         if viewMode == .inbox { inboxStep = (-1, inboxStep.token + 1); return }
-        guard viewMode.isDated else { return }
-        select(viewMode == .day ? calendar.adding(days: -1, to: selectedDate) : calendar.adding(weeks: -1, to: selectedDate))
+        step(-1)
     }
 
     func goNext() {
         if viewMode == .inbox { inboxStep = (1, inboxStep.token + 1); return }
-        guard viewMode.isDated else { return }
-        select(viewMode == .day ? calendar.adding(days: 1, to: selectedDate) : calendar.adding(weeks: 1, to: selectedDate))
+        step(1)
+    }
+
+    private func step(_ n: Int) {
+        switch viewMode {
+        case .day: select(calendar.adding(days: n, to: selectedDate))
+        case .week: select(calendar.adding(weeks: n, to: selectedDate))
+        case .month: select(calendar.adding(months: n, to: selectedDate))
+        case .projects, .inbox, .meetings, .chat: break
+        }
     }
 
     func select(_ date: LocalDate) {
@@ -232,7 +263,12 @@ final class AppState {
 
     /// Where a new block created via the Add Block command should land.
     func defaultNewBlockSlot(now: Date = Date()) -> (date: LocalDate, start: Int) {
-        let date = viewMode == .day ? selectedDate : (weekDays.contains(today) ? today : weekDays[0])
+        // Day shows the selected date and Month highlights it; Week has no single day.
+        let date = viewMode == .day || viewMode == .month ? selectedDate : (weekDays.contains(today) ? today : weekDays[0])
+        return newBlockSlot(on: date, now: now)
+    }
+
+    func newBlockSlot(on date: LocalDate, now: Date = Date()) -> (date: LocalDate, start: Int) {
         if date == today {
             let m = TimeRules.snap(calendar.minutesFromMidnight(now) + 30)
             return (date, min(m, TimeRules.dayMinutes - 60))

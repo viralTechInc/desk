@@ -14,6 +14,7 @@ organize life; a daily notebook to organize the mind.
 - **Day** — the notebook page: TOP PRIORITIES, a freeform BRAIN DUMP, and the day's
   SCHEDULE side by side. The whole day (06:00–22:00 by default) fits on screen without scrolling.
 - **Week** — seven columns of colour-coded time blocks, weekly routines, optional intentions.
+- **Month** — every day's calendar events and blocks at a glance; click a day's number to open it.
 - **Projects** — a page per thing you're working on: a title, a task list and freeform notes,
   kept in folders you create. No dates, no sharing; just a place to think about one thing.
 - **Inbox** — the unread mail from every Gmail account you connect, in one list. Read it in
@@ -175,8 +176,8 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
 | Key | Action |
 |---|---|
 | T / N | Today / Tomorrow |
-| J / K | Previous / next day (or week in Week view) |
-| D / W | Day / Week |
+| J / K | Previous / next day (or week / month in those views) |
+| D / W / M | Day / Week / Month (Month is also ⇧⌘M) |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | Day / Week / Projects / Inbox / Meetings (also in the sidebar; ⌃⌘S hides it) |
 | ⇧⌘N / ⌥⌘N | New project / new folder |
 | ⌘C / ⌘V / ⌘X | Copy / paste / cut the selected block (text fields keep the usual meaning) |
@@ -199,7 +200,7 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   Blocks that sit entirely inside a longer one (a call inside "Work") are drawn on top of it,
   slightly inset, and the longer block becomes a quiet band behind them; blocks that merely
   overlap still share the width side by side. ⌘C copies the selected block and ⌘V pastes it at
-  the same time on the day you're looking at (in Week view, the same weekday of that week); a
+  the same time on the day you're looking at (in Week view, the same weekday of that week; in Month view, the highlighted day); a
   copy pasted onto its own day lands right after the original.
 - **Routines**: in the block editor pick weekdays under Repeat. Editing a recurring block asks
   for a scope: *This occurrence* creates an exception; *Entire routine* changes the series.

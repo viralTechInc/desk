@@ -228,6 +228,31 @@ struct DeskCalendar: Sendable {
         return result
     }
 
+    // MARK: Months
+
+    func startOfMonth(containing date: LocalDate) -> LocalDate {
+        LocalDate(year: date.year, month: date.month, day: 1)
+    }
+
+    func adding(months: Int, to date: LocalDate) -> LocalDate {
+        let shifted = calendar.date(byAdding: .month, value: months, to: noon(date)) ?? noon(date)
+        return localDate(from: shifted)
+    }
+
+    /// The weeks a month's grid shows: whole weeks from the one holding the 1st to the one
+    /// holding the last day, so leading and trailing days of the neighbouring months fill in.
+    func monthGrid(containing date: LocalDate) -> [[LocalDate]] {
+        let first = startOfMonth(containing: date)
+        let last = adding(days: -1, to: adding(months: 1, to: first))
+        var weeks: [[LocalDate]] = []
+        var start = startOfWeek(containing: first)
+        while start <= last {
+            weeks.append((0..<7).map { adding(days: $0, to: start) })
+            start = adding(days: 7, to: start)
+        }
+        return weeks
+    }
+
     // MARK: Formatting
 
     func headingString(_ date: LocalDate) -> String {
@@ -265,6 +290,16 @@ struct DeskCalendar: Sendable {
         f.timeZone = calendar.timeZone
         f.locale = calendar.locale
         f.setLocalizedDateFormatFromTemplate("EEE d")
+        return f.string(from: noon(date))
+    }
+
+    /// "November 2026"
+    func monthString(containing date: LocalDate) -> String {
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.locale = calendar.locale
+        f.setLocalizedDateFormatFromTemplate("MMMMyyyy")
         return f.string(from: noon(date))
     }
 

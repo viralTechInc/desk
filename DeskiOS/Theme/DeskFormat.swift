@@ -62,27 +62,4 @@ extension DeskCalendar {
     func monthName(_ date: LocalDate) -> String { string(date, template: "MMMM") }
     /// "Thursday, Nov 26"
     func previewTitle(_ date: LocalDate) -> String { string(date, template: "EEEEMMMd") }
-
-    func startOfMonth(containing date: LocalDate) -> LocalDate {
-        LocalDate(year: date.year, month: date.month, day: 1)
-    }
-
-    func adding(months: Int, to date: LocalDate) -> LocalDate {
-        let shifted = calendar.date(byAdding: .month, value: months, to: noon(date)) ?? noon(date)
-        return localDate(from: shifted)
-    }
-
-    /// The weeks a month's grid shows: whole weeks from the one holding the 1st to the one
-    /// holding the last day, so leading and trailing days of the neighbouring months fill in.
-    func monthGrid(containing date: LocalDate) -> [[LocalDate]] {
-        let first = startOfMonth(containing: date)
-        let last = adding(days: -1, to: adding(months: 1, to: first))
-        var weeks: [[LocalDate]] = []
-        var start = startOfWeek(containing: first)
-        while start <= last {
-            weeks.append((0..<7).map { adding(days: $0, to: start) })
-            start = adding(days: 7, to: start)
-        }
-        return weeks
-    }
 }

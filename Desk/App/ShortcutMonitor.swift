@@ -54,6 +54,7 @@ final class ShortcutMonitor {
         case "k": appState.goNext()
         case "d": appState.show(.day)
         case "w": appState.show(.week)
+        case "m": appState.show(.month)
         case "b": appState.requestFocus(.brainDump)
         case "p": appState.requestFocus(.firstPriority)
         case "a": actions.addBlock()

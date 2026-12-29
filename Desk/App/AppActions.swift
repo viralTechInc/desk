@@ -26,7 +26,14 @@ final class AppActions {
 
     /// "A" / ⌘N: adds a one-hour block at a sensible slot and opens its editor.
     func addBlock() {
-        let slot = appState.defaultNewBlockSlot()
+        addBlock(at: appState.defaultNewBlockSlot())
+    }
+
+    func addBlock(on date: LocalDate) {
+        addBlock(at: appState.newBlockSlot(on: date))
+    }
+
+    private func addBlock(at slot: (date: LocalDate, start: Int)) {
         createBlock(date: slot.date, start: slot.start, end: min(slot.start + 60, TimeRules.dayMinutes))
     }
 
@@ -120,8 +127,7 @@ final class AppActions {
     /// The block the keyboard shortcuts act on: the selected one on the page being viewed.
     var selectedOccurrence: EventOccurrence? {
         guard let id = appState.selectedOccurrenceID else { return nil }
-        let days = appState.weekDays
-        return store.occurrence(withID: id, in: days[0]...days[6])
+        return store.occurrence(withID: id, in: appState.visibleRange)
     }
 
     /// ⌘C: copies the selected block (text fields keep their own copy). A routine's
@@ -147,8 +153,8 @@ final class AppActions {
         delete(occ)
     }
 
-    /// ⌘V: pastes the copied block at its own time on the day being looked at — in Week
-    /// view, the same weekday of the week on screen. Pasting onto a day that already has that
+    /// ⌘V: pastes the copied block at its own time on the day being looked at (the
+    /// highlighted day in Month view) — in Week view, the same weekday of the week on screen. Pasting onto a day that already has that
     /// exact block puts the copy right after it instead of on top of it.
     func paste() {
         if textOwnsTheKeyboard { NSApp.sendAction(Selector(("paste:")), to: nil, from: nil); return }

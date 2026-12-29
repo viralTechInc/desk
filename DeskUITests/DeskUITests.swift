@@ -98,6 +98,8 @@ final class DeskUITests: XCTestCase {
         clickEmptyGrid()
         app.typeKey("w", modifierFlags: [])
         XCTAssertTrue(app.staticTexts["weekHeading"].waitForExistence(timeout: 3), "W should switch to Week")
+        app.typeKey("m", modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["monthHeading"].waitForExistence(timeout: 3), "M should switch to Month")
         app.typeKey("d", modifierFlags: [])
         XCTAssertTrue(app.staticTexts["dateHeading"].waitForExistence(timeout: 3), "D should switch to Day")
         let heading = app.staticTexts["dateHeading"].label
