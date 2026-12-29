@@ -37,6 +37,7 @@ struct RootView: View {
                     switch appState.viewMode {
                     case .day: DayView()
                     case .week: WeekView()
+                    case .month: MonthView()
                     case .projects, .inbox, .meetings, .chat: EmptyView()
                     }
                 }
@@ -201,18 +202,19 @@ struct PageHeader<Title: View>: View {
     var body: some View {
         @Bindable var appState = appState
         let _ = sharing.revision
+        let step = appState.viewMode.stepName ?? "page"
         HStack(alignment: .center, spacing: 14) {
             title
             if showsNavigation {
                 HStack(spacing: 2) {
                     Button { appState.goPrevious() } label: { Image(systemName: "chevron.left") }
                         .buttonStyle(IconButtonStyle())
-                        .help(appState.viewMode == .day ? "Previous day (J)" : "Previous week (J)")
-                        .accessibilityLabel(appState.viewMode == .day ? "Previous day" : "Previous week")
+                        .help("Previous \(step) (J)")
+                        .accessibilityLabel("Previous \(step)")
                     Button { appState.goNext() } label: { Image(systemName: "chevron.right") }
                         .buttonStyle(IconButtonStyle())
-                        .help(appState.viewMode == .day ? "Next day (K)" : "Next week (K)")
-                        .accessibilityLabel(appState.viewMode == .day ? "Next day" : "Next week")
+                        .help("Next \(step) (K)")
+                        .accessibilityLabel("Next \(step)")
                 }
             }
 

@@ -359,7 +359,7 @@ private struct DayColumn: View {
                     .gesture(resizeGesture(occ))
             }
             .help(labelHeight < 20 ? "\(occ.displayTitle) · \(TimeFormat.range(occ.startMinutes, occ.endMinutes))" : "")
-            .contextMenu { contextMenu(occ) }
+            .contextMenu { BlockMenu(occurrence: occ, appState: appState, actions: actions, store: store) }
             .popover(isPresented: Binding(
                 get: { appState.editingOccurrenceID == occ.id },
                 set: { if !$0, appState.editingOccurrenceID == occ.id { appState.editingOccurrenceID = nil } }),
@@ -390,20 +390,6 @@ private struct DayColumn: View {
     private func frame(for item: LaidOutItem<ScheduleEntry>) -> (x: CGFloat, width: CGFloat) {
         let f = OverlapLayout.horizontalFrame(of: item, inner: columnWidth - 6)
         return (3 + f.x, f.width)
-    }
-
-    @ViewBuilder
-    private func contextMenu(_ occ: EventOccurrence) -> some View {
-        Button("Edit…") { appState.edit(occ) }
-        Button("Duplicate") { actions.duplicate(occ) }
-        Button("Copy") { actions.copy(occ) }
-        Divider()
-        if occ.isRecurring {
-            Button("Skip This Occurrence") { store.delete(occ, scope: .thisOccurrence) }
-            Button("Delete Routine…") { appState.seriesDeletion = occ }
-        } else {
-            Button("Delete") { store.delete(occ, scope: .thisOccurrence) }
-        }
     }
 
     // MARK: Gestures
@@ -483,6 +469,27 @@ private struct DayColumn: View {
         let deltaMinutes = Int((value.translation.height / geometry.minuteHeight).rounded())
         let snapped = TimeRules.snap(occ.endMinutes + deltaMinutes)
         return min(max(snapped, occ.startMinutes + TimeRules.minimumDuration), TimeRules.dayMinutes)
+    }
+}
+
+/// Right-click menu of one of my blocks, on the timeline and in the month grid.
+struct BlockMenu: View {
+    let occurrence: EventOccurrence
+    let appState: AppState
+    let actions: AppActions
+    let store: PlannerStore
+
+    var body: some View {
+        Button("Edit…") { appState.edit(occurrence) }
+        Button("Duplicate") { actions.duplicate(occurrence) }
+        Button("Copy") { actions.copy(occurrence) }
+        Divider()
+        if occurrence.isRecurring {
+            Button("Skip This Occurrence") { store.delete(occurrence, scope: .thisOccurrence) }
+            Button("Delete Routine…") { appState.seriesDeletion = occurrence }
+        } else {
+            Button("Delete") { store.delete(occurrence, scope: .thisOccurrence) }
+        }
     }
 }
 

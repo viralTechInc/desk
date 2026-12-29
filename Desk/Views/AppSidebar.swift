@@ -5,6 +5,7 @@ import SwiftUI
 ///     TIME BLOCK
 ///       Day
 ///       Week
+///       Month
 ///     Projects
 ///     Inbox
 ///     Meetings
@@ -32,6 +33,7 @@ struct AppSidebar: View {
                 .padding(.bottom, 4)
             item(.day, indent: true)
             item(.week, indent: true)
+            item(.month, indent: true)
             Spacer().frame(height: 14)
             item(.projects)
             item(.inbox, badge: mail.hasAccounts && !mail.messages.isEmpty ? "\(mail.messages.count)" : nil)
@@ -90,6 +92,7 @@ struct AppSidebar: View {
         switch mode {
         case .day: "Day (D or ⌘1)"
         case .week: "Week (W or ⌘2)"
+        case .month: "Month (M or ⇧⌘M)"
         case .projects: "Projects (⌘3)"
         case .inbox: "Inbox (⌘4)"
         case .meetings: "Meeting transcripts (⌘5)"

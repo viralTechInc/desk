@@ -51,6 +51,9 @@ final class SharingService {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private unowned let store: PlannerStore
     @ObservationIgnored private let usesBookmark: Bool
+    /// False for a planner that isn't the owner's real one: it must never replace what the
+    /// partner sees, so the remembered folder is left alone and none can be chosen.
+    let isAvailable: Bool
     @ObservationIgnored private var ownFileName: String
     @ObservationIgnored private var publishTask: Task<Void, Never>?
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
@@ -74,9 +77,10 @@ final class SharingService {
     static let eventWindow = (behind: 7, ahead: 42)
 
     /// `folderOverride` (tests, scripted screenshots) uses that folder directly and never
-    /// touches the saved bookmark.
-    init(store: PlannerStore, defaults: UserDefaults = .standard, folderOverride: URL? = nil) {
+    /// touches the saved bookmark. Without one, sharing needs `isAvailable`.
+    init(store: PlannerStore, defaults: UserDefaults = .standard, folderOverride: URL? = nil, isAvailable: Bool = true) {
         self.store = store
+        self.isAvailable = isAvailable
         self.defaults = defaults
         usesBookmark = folderOverride == nil
         if let id = defaults.string(forKey: Keys.installID) {
@@ -93,7 +97,7 @@ final class SharingService {
         ownFileName = defaults.string(forKey: Keys.ownFileName) ?? SharedDeskFile.fileName(for: name)
         if let folderOverride {
             activate(folderOverride, scoped: false)
-        } else if let data = defaults.data(forKey: Keys.bookmark) {
+        } else if isAvailable, let data = defaults.data(forKey: Keys.bookmark) {
             resolveBookmark(data)
         }
     }
@@ -133,6 +137,10 @@ final class SharingService {
     }
 
     func setFolder(_ url: URL) {
+        guard isAvailable || !usesBookmark else {
+            lastError = "This Desk isn't using your saved planner, so it can't share it."
+            return
+        }
         stopWatching()
         if usesBookmark {
             do {

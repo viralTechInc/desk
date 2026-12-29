@@ -40,6 +40,12 @@ final class AppModel {
         self.actions = actions
         self.shortcuts = ShortcutMonitor(appState: appState, actions: actions)
         self.calendarService = CalendarService()
+        // Sharing and "Sync my devices" work on the real planner only: never on a scratch store
+        // or while hosting unit tests (both share this app's preferences, chosen folders
+        // included), and never on the in-memory fallback, whose emptiness would otherwise
+        // replace what the partner and the other devices see.
+        let storeURL = try? DeskSchema.storeURL()
+        let isRealPlanner = startupError == nil && storeURL != nil && !DeskSchema.isScratchStore && !DeskSchema.isHostingTests
         var shareFolder: URL?
         var shareDefaults = UserDefaults.standard
         #if DEBUG
@@ -54,10 +60,7 @@ final class AppModel {
             shareDefaults.set(name, forKey: SharingService.Keys.displayName)
         }
         #endif
-        self.sharing = SharingService(store: store, defaults: shareDefaults, folderOverride: shareFolder)
-        // "Sync my devices" works on the real planner only: never on a scratch store (which
-        // shares this app's preferences, sync folder included) and never on the in-memory
-        // fallback, whose emptiness would otherwise travel to the other devices.
+        self.sharing = SharingService(store: store, defaults: shareDefaults, folderOverride: shareFolder, isAvailable: isRealPlanner)
         var syncFolder: URL?
         var syncDefaults = UserDefaults.standard
         #if DEBUG
@@ -69,13 +72,12 @@ final class AppModel {
             syncDefaults.set(name, forKey: DeviceSync.Keys.deviceName)
         }
         #endif
-        let storeURL = try? DeskSchema.storeURL()
         self.sync = DeviceSync(
             store: store, defaults: syncDefaults,
             stateURL: storeURL.map(DeviceSync.stateURL(besideStore:)),
             backupsURL: storeURL.map(DeviceSync.backupsURL(besideStore:)),
             folderOverride: syncFolder, defaultName: Host.current().localizedName ?? "Mac",
-            isAvailable: startupError == nil && storeURL != nil && (!DeskSchema.isScratchStore || syncFolder != nil))
+            isAvailable: isRealPlanner || (startupError == nil && storeURL != nil && syncFolder != nil))
         self.feed = ScheduleFeed(store: store, calendarService: calendarService, appState: appState)
         #if DEBUG
         // DESK_FAKE_MAIL=1: two sample accounts from an in-memory Gmail, no network.

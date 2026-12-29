@@ -73,6 +73,8 @@ struct DeskCommands: Commands {
                 .keyboardShortcut("1", modifiers: .command)
             Button("Week") { model.appState.show(.week) }
                 .keyboardShortcut("2", modifiers: .command)
+            Button("Month") { model.appState.show(.month) }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
             Button("Projects") { model.appState.show(.projects) }
                 .keyboardShortcut("3", modifiers: .command)
             Button("Inbox") { model.appState.show(.inbox) }

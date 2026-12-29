@@ -12,6 +12,7 @@ struct PartnerView: View {
             switch appState.viewMode {
             case .day, .projects, .inbox, .meetings, .chat: PartnerDayView(partner: partner)
             case .week: PartnerWeekView(partner: partner)
+            case .month: MonthView(partner: partner)
             }
         } else {
             VStack(spacing: 10) {

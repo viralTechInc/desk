@@ -36,6 +36,7 @@ enum DebugHooks {
             case "next": state.goNext()
             case "day": state.show(.day)
             case "week": state.show(.week)
+            case "month": state.show(.month)
             case "projects": state.show(.projects)
             case "inbox": state.show(.inbox)
             case "syncMail": model.mail.syncAllSoon()
