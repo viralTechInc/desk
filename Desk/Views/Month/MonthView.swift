@@ -275,24 +275,10 @@ private struct MonthChip: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        HStack(spacing: 5) {
-            if isFilled {
-                RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3).padding(.vertical, 2)
-            } else {
-                Circle().strokeBorder(color, lineWidth: 1.5).frame(width: 7, height: 7).padding(.leading, 2)
-            }
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            if let startMinutes {
-                Text(TimeFormat.clock(startMinutes, compact: true))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.inkMuted)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
+        // The time shows only when the whole title fits beside it; the time is in the tooltip and popover.
+        ViewThatFits(in: .horizontal) {
+            row(showsTime: true)
+            row(showsTime: false)
         }
         .padding(.trailing, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -310,5 +296,27 @@ private struct MonthChip: View {
         .accessibilityLabel(startMinutes.map { "\(title), \(TimeFormat.clock($0))" } ?? "\(title), all day")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("month.entry.\(title)")
+    }
+
+    private func row(showsTime: Bool) -> some View {
+        HStack(spacing: 5) {
+            if isFilled {
+                RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3).padding(.vertical, 2)
+            } else {
+                Circle().strokeBorder(color, lineWidth: 1.5).frame(width: 7, height: 7).padding(.leading, 2)
+            }
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if showsTime, let startMinutes {
+                Text(TimeFormat.clock(startMinutes, compact: true))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Theme.inkMuted)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
     }
 }
