@@ -262,7 +262,7 @@ private struct SharingPreview: View {
             }
             Text(chat.access == .pickedOnly
                  ? "Nothing else from your Desk is sent: the model has no way to open other items or see your calendar."
-                 : "\(chat.access.label): the model can also open items on its own during the chat. Choose “Only what I pick” to prevent that.")
+                 : "\(chat.access.label): the model can also open items on its own during the chat, connected mail and meetings included. Choose “Only what I pick” to prevent that.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             ScrollView {

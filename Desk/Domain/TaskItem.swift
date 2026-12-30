@@ -14,6 +14,26 @@ struct TaskItem: Codable, Hashable, Identifiable, Sendable {
     /// so tasks that never use it are stored as they always were.
     var isDoing: Bool?
 
+    // Everything below is optional and absent until used, so a plain task is stored exactly as
+    // it always was. Columns and flags are kept as text: a value from a newer Desk that this
+    // one doesn't know is ignored rather than making the whole list unreadable.
+
+    /// The board column of an open task that is neither To do nor Doing (`TaskStage.rawValue`).
+    var column: String?
+    var notes: String?
+    /// Due day (`LocalDate.key`).
+    var due: Int?
+    /// `TaskFlag.rawValue`.
+    var flag: String?
+    /// Day or week a project's task is planned for (`LocalDate.key`; any day of that week). It
+    /// stays in its project and also shows on that day or week. Unused on day and week lists,
+    /// whose tasks already are on a day or week.
+    var planDay: Int?
+    var planWeek: Int?
+    /// Where the task came from.
+    var mail: TaskMailLink?
+    var meeting: TaskMeetingLink?
+
     init(id: UUID = UUID(), text: String, isDone: Bool = false, doneAt: Date? = nil, doneOn: Int? = nil) {
         self.id = id
         self.text = text
@@ -91,6 +111,7 @@ extension Array where Element == TaskItem {
         self[i].doneAt = self[i].isDone ? now : nil
         self[i].doneOn = self[i].isDone ? day?.key : nil
         self[i].isDoing = nil
+        self[i].column = nil
     }
 
     mutating func remove(id: UUID) {
@@ -118,5 +139,90 @@ extension Array where Element == TaskItem {
     /// Drops lines with no text, keeping the one still being edited.
     mutating func pruneBlank(except keep: UUID? = nil) {
         removeAll { $0.isBlankText && $0.id != keep }
+    }
+}
+
+// MARK: - Details
+
+/// The email a task was made from.
+struct TaskMailLink: Codable, Hashable, Sendable {
+    var account: String
+    var id: String
+    var subject: String
+}
+
+/// The meeting a task was made from.
+struct TaskMeetingLink: Codable, Hashable, Sendable {
+    var id: UUID
+    var title: String
+}
+
+/// How much a task matters, highest first.
+enum TaskFlag: String, CaseIterable, Identifiable, Codable, Sendable {
+    case urgent, high, medium, low
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    /// Sort order: urgent first, unflagged tasks after every flag.
+    var rank: Int { Self.allCases.firstIndex(of: self)! }
+}
+
+/// The day or week a task is meant to be done.
+enum TaskPlan: Hashable, Sendable {
+    case day(LocalDate)
+    /// Any day of the week.
+    case week(LocalDate)
+}
+
+extension TaskItem {
+    var dueDate: LocalDate? {
+        get { due.flatMap(LocalDate.init(key:)) }
+        set { due = newValue?.key }
+    }
+
+    var priority: TaskFlag? {
+        get { flag.flatMap(TaskFlag.init(rawValue:)) }
+        set { flag = newValue?.rawValue }
+    }
+
+    var plan: TaskPlan? {
+        get {
+            if let day = planDay.flatMap(LocalDate.init(key:)) { return .day(day) }
+            return planWeek.flatMap(LocalDate.init(key:)).map(TaskPlan.week)
+        }
+        set {
+            planDay = nil
+            planWeek = nil
+            switch newValue {
+            case .day(let day): planDay = day.key
+            case .week(let day): planWeek = day.key
+            case nil: break
+            }
+        }
+    }
+
+    var hasNotes: Bool { notes?.isEmpty == false }
+
+    func isOverdue(today: LocalDate) -> Bool { !isDone && (due ?? .max) < today.key }
+
+    /// The day this task's plan puts it on, seen from `today`: an unfinished one planned for a
+    /// day gone by moves along with today, a finished one stays on the day it was done.
+    func plannedDay(today: LocalDate) -> LocalDate? {
+        guard case .day(let day)? = plan else { return nil }
+        if isDone { return doneOn.flatMap(LocalDate.init(key:)) ?? day }
+        return max(day, today)
+    }
+
+    /// Whether its week plan shows it on `day`'s page: every day of that week while open (past
+    /// weeks carry over to this one), then only on the day it was done.
+    func isPlannedForWeek(of day: LocalDate, today: LocalDate, calendar: DeskCalendar) -> Bool {
+        guard case .week(let planned)? = plan else { return false }
+        if isDone { return isVisible(on: day, calendar: calendar) && (doneOn != nil || doneAt != nil) }
+        return calendar.startOfWeek(containing: max(planned, today)) == calendar.startOfWeek(containing: day)
+    }
+
+    /// What a partner may see of a day or week task: its words and whether it's done. Notes,
+    /// links to mail and meetings, and anything added later stay out unless listed here.
+    var forPartner: TaskItem {
+        TaskItem(id: id, text: text, isDone: isDone, doneAt: doneAt, doneOn: doneOn)
     }
 }

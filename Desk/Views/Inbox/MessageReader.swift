@@ -97,6 +97,15 @@ struct MessageDetail: View {
                 .buttonStyle(QuietButtonStyle())
                 .fixedSize()
                 .accessibilityIdentifier("reader.file")
+                Button {
+                    var task = TaskItem(text: message.displaySubject)
+                    task.mail = TaskMailLink(account: message.account, id: message.key.id, subject: message.displaySubject)
+                    store.addTask(task, to: .day(appState.today))
+                    appState.showTask(task.id)
+                } label: { Label("Make a To-do", systemImage: "checklist") }
+                    .buttonStyle(QuietButtonStyle())
+                    .help("Add this email to today's to-dos and open it")
+                    .accessibilityIdentifier("reader.todo")
                 if account?.canModify == true {
                     Button(message.isUnread ? "Mark as Read" : "Mark as Unread") {
                         Task { await mail.setRead(message.isUnread, message.key) }

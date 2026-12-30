@@ -137,10 +137,9 @@ struct MeetingsPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let about = m.about, !about.isEmpty { section("About", about) }
+                    MeetingActionsSection(meeting: m)
                     if let notes = m.copilotNotes, !notes.isEmpty { section("AI copilot", notes) }
-                    if m.about?.isEmpty == false || m.copilotNotes?.isEmpty == false {
-                        Text("TRANSCRIPT").font(Theme.sectionLabel).foregroundStyle(Theme.inkFaint)
-                    }
+                    Text("TRANSCRIPT").font(Theme.sectionLabel).foregroundStyle(Theme.inkFaint)
                     Text(m.transcript)
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.ink)

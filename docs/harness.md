@@ -21,6 +21,8 @@ compile the same code.
 | `AgentSession.swift` | The loop: ask the model, run the tools it calls, return results, repeat until it answers. Asks before destructive tools (or all writes, or offers read-only tools only). |
 | `Planner/ProjectTools.swift` | Tools over Desk's Projects through `PlannerStore` (app only): overview, read, create folder, create project, add notes, add tasks, move. Changes sync and undo like any edit. |
 | `Planner/CalendarTools.swift` | Tools over Desk's own calendar (app only): `calendar_add` puts an event or weekly routine on it, `calendar_look` lists what's planned. Connected Google and iCloud calendars stay read-only. |
+| `Planner/TaskTools.swift` | To-dos (app only): `todos_add` adds one with its details, `todos_list` lists them, `todos_update` changes one. |
+| `Planner/MailTools.swift` | Mail and meetings (app only, Chat page only): `mail_list`, `mail_search`, `mail_read`, `meetings_list`, `meetings_read`. All read-only; what they return is marked as other people's words, not instructions. Nothing can send, delete or mark mail as read. |
 | `Planner/DeskAssistant.swift` | Builds a ready `AgentSession` for the apps. |
 
 ## Using it
@@ -85,7 +87,7 @@ the traffic itself.
 
 **Chat** in the sidebar (⌘6) is a conversation where you decide what from your Desk goes to the model.
 
-- **What it can reach**: *Only what I pick* (the default) means the model sees only your messages and the items you pick. Its one tool, `calendar_add`, puts events on your calendar and tells it nothing about what is already there, except when the very same event is. *Can look at my Desk* lets it read Projects and the Desk Library and Desk's calendar on its own; it can add events and changes nothing else. *Can look and organize* gives it the same tools as the Assistant window. With *Never change anything* in the assistant's settings, `calendar_add` isn't offered either. Changing this starts a new chat, because a session's tools are fixed.
+- **What it can reach**: *Only what I pick* (the default) means the model sees only your messages and the items you pick. It has two tools, `calendar_add` and `todos_add`, which add an event or a to-do and tell it nothing about what is already there, except when the very same event is. *Can look at my Desk* lets it read Projects, the Desk Library, Desk's calendar, your to-dos, your mail and your meeting transcripts on its own, so that text goes to the model you chose; it can add events and to-dos and changes nothing else. *Can look and organize* gives it the same tools as the Assistant window, plus mail and meetings to read. With *Never change anything* in the assistant's settings, the adding tools aren't offered either. Changing this starts a new chat, because a session's tools are fixed.
 - **Share with this chat**: tick items in the left column. You can pick About me and memory notes, a project, a whole project folder, a meeting transcript, or any text file in the Desk Library. Search filters the list.
 - The bar above the message field lists what's picked. New or changed items go in front of your next message, inside `<shared>` blocks, with an estimate of the tokens they take. Items already sent unchanged aren't sent again. **Preview what's sent** shows the exact text and where it goes (a cloud provider, or a model on your own machine).
 - Each message starts with today's date and the week ahead, so "tomorrow at 3" lands on the right day.

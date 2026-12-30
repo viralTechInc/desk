@@ -405,7 +405,7 @@ struct ProjectDetail: View {
                     }
                     .padding(.bottom, 4)
                     CappedTaskList(tasks: $editor.tasks, idPrefix: "projectTask", day: appState.today,
-                                   maxHeight: max(120, geo.size.height * 0.5))
+                                   maxHeight: max(120, geo.size.height * 0.5), source: .project(editor.id))
 
                     FiledMailSection(projectID: editor.id, projectTitle: editor.displayTitle)
                         .padding(.top, 22)

@@ -122,6 +122,21 @@ enum DebugHooks {
                                            TranscriptSegment(speaker: .me, start: 15, end: 19, text: "I'll review it this afternoon and send notes by four."),
                                            TranscriptSegment(speaker: .them, start: 95, end: 101, text: "Perfect. Then we can schedule the announcement for Thursday."),
                                        ]))
+            case "findActions":
+                // The newest meeting's action items, read from a written answer (no model).
+                if let m = model.store.meetingRecords().first {
+                    let due = model.store.calendar.adding(days: 1, to: m.date).isoString
+                    state.showMeetings(selecting: m.id)
+                    model.voice.findActionItems(in: m, provider: ScriptedProvider(replies: [ScriptedProvider.say(info["value"] ?? """
+                        {"action_items": [{"text": "Review the pricing table and send notes", "owner": "me", "due": "\(due)"},
+                        {"text": "Approve the launch checklist", "owner": "me"},
+                        {"text": "Schedule the announcement for Thursday", "owner": "Émilie"}]}
+                        """)]))
+                }
+            case "openTask":
+                // Opens the board on the to-do with these words.
+                let lists = model.store.boardLists(today: state.today)
+                if let text = info["value"], let task = lists.flatMap(\.tasks).first(where: { $0.text == text }) { state.showTask(task.id) }
             case "previewDictation": model.voice.debugPreviewDictation(info["value"] ?? "Can you draft a reply to Marc saying the proposal works for us")
             case "previewVoiceSettings":
                 let host = NSHostingController(rootView: VoiceSettingsView()

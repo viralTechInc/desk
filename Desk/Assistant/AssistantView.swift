@@ -84,7 +84,7 @@ struct AssistantView: View {
     private var empty: some View {
         if model.access == .pickedOnly {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Chat with your model about anything, or send it something to put on your calendar. To give it something from your Desk, pick it on the left.")
+                Text("Chat with your model about anything, or send it something to put on your calendar or your to-dos. To give it something from your Desk, pick it on the left.")
                     .foregroundStyle(.secondary)
                 Text("Only your messages and the items you pick are sent. Nothing else leaves Desk.")
                     .font(.caption)
@@ -98,7 +98,7 @@ struct AssistantView: View {
 
     private var standardEmpty: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Ask about your notes, have things sorted into folders, send events for your calendar, or tell it something to remember.")
+            Text("Ask about your notes, have things sorted into folders, send events for your calendar and to-dos for your board, or tell it something to remember.")
                 .foregroundStyle(.secondary)
             Text("It works in your Desk Library folder\(Self.libraryHint) and in Projects. It asks before removing anything.")
                 .font(.caption)

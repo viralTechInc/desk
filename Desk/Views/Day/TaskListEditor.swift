@@ -10,6 +10,8 @@ struct TaskListEditor: View {
     let idPrefix: String
     /// The page's day, recorded on tasks checked off here.
     let day: LocalDate
+    /// The list these tasks are, so a row can open its details; nil leaves that out.
+    var source: TaskSource?
 
     enum Focus: Hashable {
         case task(UUID)
@@ -33,6 +35,7 @@ struct TaskListEditor: View {
                         set: { tasks.setText($0, id: task.id) }),
                     focus: $focus,
                     identifier: "\(idPrefix).\(index + 1)",
+                    source: source,
                     onToggle: {
                         withAnimation(.spring(duration: 0.28, bounce: 0.25)) {
                             tasks.toggle(id: task.id, on: day)
@@ -120,12 +123,14 @@ private struct TaskRow: View {
     @Binding var text: String
     var focus: FocusState<TaskListEditor.Focus?>.Binding
     let identifier: String
+    let source: TaskSource?
     let onToggle: () -> Void
     let onSubmit: () -> Void
     let onDeleteEmpty: () -> Bool
     let onRemove: () -> Void
 
     @State private var hovering = false
+    @State private var showsDetail = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -137,18 +142,38 @@ private struct TaskRow: View {
             .accessibilityLabel(task.isDone ? "Done" : "Not done")
             .accessibilityIdentifier("\(identifier).check")
 
-            TextField("", text: $text)
-                .textFieldStyle(.plain)
-                .font(Theme.body)
-                .foregroundStyle(task.isDone ? Theme.inkFaint : Theme.ink)
-                .strikethrough(task.isDone, color: Theme.inkFaint)
-                .focused(focus, equals: .task(task.id))
-                .onSubmit(onSubmit)
-                .onKeyPress(.delete, phases: .down) { _ in
-                    text.isEmpty && onDeleteEmpty() ? .handled : .ignored
+            // Details go under the words, so they never cut them short.
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("", text: $text)
+                    .textFieldStyle(.plain)
+                    .font(Theme.body)
+                    .foregroundStyle(task.isDone ? Theme.inkFaint : Theme.ink)
+                    .strikethrough(task.isDone, color: Theme.inkFaint)
+                    .focused(focus, equals: .task(task.id))
+                    .onSubmit(onSubmit)
+                    .onKeyPress(.delete, phases: .down) { _ in
+                        text.isEmpty && onDeleteEmpty() ? .handled : .ignored
+                    }
+                    .accessibilityLabel(task.isDone ? "Done task" : "Task")
+                    .accessibilityIdentifier(identifier)
+                if let source { TaskChips(task: task, source: source) }
+            }
+
+            if let source, !task.isBlankText {
+                Button { showsDetail = true } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.inkFaint)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel(task.isDone ? "Done task" : "Task")
-                .accessibilityIdentifier(identifier)
+                .buttonStyle(.plain)
+                .opacity(hovering || showsDetail ? 1 : 0)
+                .help("Notes, due day and more")
+                .accessibilityLabel("Details")
+                .accessibilityIdentifier("\(identifier).details")
+                .taskDetailPopover(isPresented: $showsDetail, id: task.id, source: source)
+            }
 
             Button(action: onRemove) {
                 Image(systemName: "xmark")
@@ -170,6 +195,80 @@ private struct TaskRow: View {
             Hairline(color: Theme.ruledLine).padding(.leading, 28)
         }
         .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+/// A project's task planned for this day or week, on the day's page: the same task, so ticking
+/// it here finishes it in its project. A click opens its details.
+struct PlannedTaskRow: View {
+    let card: BoardCard
+    let day: LocalDate
+    @Environment(PlannerStore.self) private var store
+    @State private var hovering = false
+    @State private var showsDetail = false
+
+    var body: some View {
+        let task = card.task
+        HStack(alignment: .center, spacing: 10) {
+            Button {
+                withAnimation(.spring(duration: 0.28, bounce: 0.25)) {
+                    store.editTasks(in: card.source) { $0.toggle(id: task.id, on: day) }
+                }
+            } label: { CheckCircle(done: task.isDone, emphasized: hovering) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(task.isDone ? "Done" : "Not done")
+                .accessibilityIdentifier("planned.check.\(task.text)")
+            Button { showsDetail = true } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(task.text)
+                        .font(Theme.body)
+                        .foregroundStyle(task.isDone ? Theme.inkFaint : Theme.ink)
+                        .strikethrough(task.isDone, color: Theme.inkFaint)
+                        .lineLimit(1)
+                    HStack(spacing: 7) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "folder").font(.system(size: 9.5))
+                            Text(card.listTitle).lineLimit(1).truncationMode(.tail)
+                        }
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.inkMuted)
+                        TaskChips(task: task, source: card.source, showsPlan: false).fixedSize()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("From \(card.listTitle). Click for details.")
+            .accessibilityLabel("\(task.text), from \(card.listTitle)")
+            .accessibilityIdentifier("planned.\(task.text)")
+            .taskDetailPopover(isPresented: $showsDetail, id: task.id, source: card.source)
+        }
+        .padding(.vertical, 5)
+        .onHover { hovering = $0 }
+        .overlay(alignment: .bottom) { Hairline(color: Theme.ruledLine).padding(.leading, 28) }
+    }
+}
+
+extension View {
+    /// A task's details in a popover, for rows on the Day and Projects pages.
+    func taskDetailPopover(isPresented: Binding<Bool>, id: UUID, source: TaskSource) -> some View {
+        modifier(TaskDetailPopover(isPresented: isPresented, id: id, source: source))
+    }
+}
+
+private struct TaskDetailPopover: ViewModifier {
+    @Binding var isPresented: Bool
+    let id: UUID
+    let source: TaskSource
+    @Environment(AppState.self) private var appState
+    @Environment(PlannerStore.self) private var store
+
+    func body(content: Content) -> some View {
+        content.popover(isPresented: $isPresented, arrowEdge: .trailing) {
+            TaskDetail(id: id, source: source, lists: store.boardLists(today: appState.today)) { isPresented = false }
+                .frame(width: 340, height: 440)
+        }
     }
 }
 
@@ -249,12 +348,18 @@ struct CappedTaskList: View {
     let idPrefix: String
     let day: LocalDate
     let maxHeight: CGFloat
+    var source: TaskSource?
+    /// Project tasks planned for this day or week, shown above the list's own.
+    var planned: [BoardCard] = []
     @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                TaskListEditor(tasks: $tasks, idPrefix: idPrefix, day: day)
+                VStack(spacing: 0) {
+                    ForEach(planned) { PlannedTaskRow(card: $0, day: day) }
+                    TaskListEditor(tasks: $tasks, idPrefix: idPrefix, day: day, source: source)
+                }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollIndicators(.automatic)

@@ -15,7 +15,7 @@ organize life; a daily notebook to organize the mind.
   SCHEDULE side by side. The whole day (06:00–22:00 by default) fits on screen without scrolling.
 - **Week** — seven columns of colour-coded time blocks, weekly routines, optional intentions.
 - **Month** — every day's calendar events and blocks at a glance; click a day's number to open it.
-- **To-dos** — one Kanban board (To do, Doing, Done) with the tasks of every project, today and
+- **To-dos** — one Kanban board (Backlog to Done) with the tasks of every project, today and
   this week; filter it to a folder, a project or a search.
 - **Projects** — a page per thing you're working on: a title, a task list and freeform notes,
   kept in folders you create. No dates, no sharing; just a place to think about one thing.
@@ -230,14 +230,24 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   week's page. Early in a week the review looks back at the previous week; later it looks at
   the current one, and a link in the header switches.
   The Day page gives the notebook about two thirds of the width; the schedule takes the rest.
-- **To-dos (⌘7)**: every project's tasks, today's list and this week's as cards in *To do*,
-  *Doing* and *Done*. The cards are the same tasks the other pages show, so a change on either
-  side shows on both. Drag a card between columns, or hover for the arrow; tick it to finish it;
-  double-click to reword it; right-click to move it to another list, open that list or delete it.
-  The filter shows everything, today, this week, a folder or one project, and is remembered; the
-  search matches the task or its project. New to-dos go to the list named under the field. *Done*
-  shows the last 7 days until you ask for older. "Doing" syncs to the iPhone but only shows on
-  the Mac's board.
+- **To-dos (⌘7)**: every project's tasks, today's list, this week's and the days ahead as cards
+  in six columns: *Backlog*, *To do*, *Doing*, *Follow up*, *Waiting* and *Done*. The cards are
+  the same tasks the other pages show, so a change on either side shows on both. Drag a card
+  between columns, or tick it to finish it. Press + on a column to add; the line under the field
+  says which list it goes to.
+  **Click a card to open it**: notes, a due day (red once it's past), a flag, its project or list,
+  the day or week it's planned for, and the email or meeting it came from. On the Day and Projects
+  pages, the … on a row opens the same details.
+  The header filters by project or folder, by date, sorts, and hides columns; it remembers all
+  but the search. *Done* shows the last 7 days until you ask for older.
+- **Planned for a day or a week**: a project's task can be planned without leaving its project.
+  It shows with that day's or that week's tasks, on the Mac and the iPhone, and ticking it there
+  finishes it in its project. One left open moves on to today, or to the new week.
+- **To-dos from mail, chat and meetings**: *Make a To-do* on an email adds it to today, linked
+  back to the email. In Chat, ask for to-dos in your own words; see "What it can reach" in
+  [docs/harness.md](docs/harness.md). A meeting's page has **Find Action Items**, and a meeting
+  with the copilot looks by itself when it ends. It only suggests: tick, reword, date and file
+  the items, then *Add to To-dos*. Suggestions not added are gone when Desk quits.
 - **Projects (⌘3)**: the sidebar lists top-level projects, then each folder with its projects.
   A project page has a title, a task list (same editor as the brain dump, including Find Tasks
   on Macs with Apple Intelligence) and notes. Right-click a project to move it to a folder or

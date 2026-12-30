@@ -78,6 +78,8 @@ final class VoiceController {
     private(set) var meetingLanguage: VoiceLanguage = .system
     /// Meetings being transcribed again from their kept audio right now.
     private(set) var retranscribing: Set<UUID> = []
+    /// Action items found in a meeting and not yet added, by meeting. Kept while Desk runs.
+    var actionItems: [UUID: MeetingActions.Phase] = [:]
     /// The model the copilot uses (the Chat page's choice); nil when none is set up.
     @ObservationIgnored var copilotProvider: (@MainActor () -> (any ModelProvider)?)?
 
@@ -442,7 +444,12 @@ final class VoiceController {
             } else {
                 show(Notice(text: "Transcript saved: \(saved.title).", kind: .success, meetingID: saved.id))
             }
-            if let copilot { await addSummary(from: copilot, to: saved) }
+            if let copilot {
+                await addSummary(from: copilot, to: saved)
+                // The copilot already read this meeting; a record-only one is sent nowhere
+                // until Find Action Items is pressed.
+                findActionItems(in: saved)
+            }
         }
     }
 
@@ -451,6 +458,26 @@ final class VoiceController {
         guard let summary = await copilot.summary(of: meeting.transcript) else { return }
         let live = copilot.log
         store.setMeetingCopilotNotes(meeting.id, to: live.isEmpty ? summary : "\(summary)\n\n———\n\n\(live)")
+    }
+
+    /// Asks the model for the meeting's action items, to review on its page. Only the
+    /// suggestions change: the transcript and notes are never touched, whatever comes back.
+    func findActionItems(in meeting: MeetingRecord, provider: (any ModelProvider)? = nil) {
+        guard actionItems[meeting.id] != .finding else { return }
+        guard let provider = provider ?? copilotProvider?() else {
+            actionItems[meeting.id] = .failed("Choose a model on the Chat page first.")
+            return
+        }
+        actionItems[meeting.id] = .finding
+        Task {
+            do {
+                let found = try await MeetingActions.find(in: meeting, provider: provider, calendar: store.calendar)
+                let known = Set(store.tasks(fromMeeting: meeting.id, today: appState.today).map { $0.task.text.lowercased() })
+                actionItems[meeting.id] = .found(found.filter { !known.contains($0.text.lowercased()) })
+            } catch {
+                actionItems[meeting.id] = .failed(error.localizedDescription)
+            }
+        }
     }
 
     private func handleMeeting(_ event: TranscriptionEvent, from speaker: Speaker) {

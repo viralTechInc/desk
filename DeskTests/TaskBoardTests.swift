@@ -60,16 +60,15 @@ struct TaskBoardTests {
         let lists = store.boardLists(today: today)
         #expect(lists.map(\.title) == ["Today", "This week", "Garden", "Website"])
         func todo(_ scope: BoardScope, _ search: String = "") -> [String] {
-            TaskBoard(lists: lists, scope: scope, search: search).todo.map(\.task.text)
+            TaskBoard(lists: lists, scope: scope, search: search).cards(in: .todo).map(\.task.text)
         }
         #expect(todo(.everything) == ["Call the bank", "Plan the trip", "Order seeds", "Write the brief"])
-        #expect(todo(.today) == ["Call the bank"])
-        #expect(todo(.thisWeek) == ["Plan the trip"])
+        #expect(todo(.noProject) == ["Call the bank", "Plan the trip"])
         #expect(todo(.folder(folder.id)) == ["Write the brief"])
         #expect(todo(.project(garden.id)) == ["Order seeds"])
         #expect(todo(.everything, "ORDER") == ["Order seeds"])
         #expect(todo(.everything, "website brief") == ["Write the brief"])   // the list's title counts
-        #expect(todo(.today, "seeds").isEmpty)
+        #expect(todo(.noProject, "seeds").isEmpty)
     }
 
     @Test func doneIsNewestFirstAndOlderIsCounted() throws {
@@ -79,10 +78,10 @@ struct TaskBoardTests {
         let list = BoardList(source: .project(UUID()), title: "P",
                              tasks: [done("three", daysAgo: 3), done("undated", daysAgo: nil), done("one", daysAgo: 1), done("thirty", daysAgo: 30)])
         let recent = TaskBoard(lists: [list], doneSince: now.addingTimeInterval(-7 * 86_400))
-        #expect(recent.done.map(\.task.text) == ["one", "three"])
+        #expect(recent.cards(in: .done).map(\.task.text) == ["one", "three"])
         #expect(recent.olderDoneCount == 2)
         let all = TaskBoard(lists: [list])
-        #expect(all.done.map(\.task.text) == ["one", "three", "thirty", "undated"])
+        #expect(all.cards(in: .done).map(\.task.text) == ["one", "three", "thirty", "undated"])
         #expect(all.olderDoneCount == 0)
     }
 
@@ -110,7 +109,7 @@ struct TaskBoardTests {
 
     @Test func scopeIsRemembered() {
         let id = UUID()
-        for scope in [BoardScope.everything, .today, .thisWeek, .folder(id), .project(id)] {
+        for scope in [BoardScope.everything, .noProject, .folder(id), .project(id)] {
             #expect(BoardScope(rawValue: scope.rawValue) == scope)
         }
         #expect(BoardScope(rawValue: "project:nonsense") == nil)

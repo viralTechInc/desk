@@ -293,6 +293,32 @@ struct DeskCalendar: Sendable {
         return f.string(from: noon(date))
     }
 
+    /// "Today", "Tomorrow", "Yesterday", else "Fri, Feb 6" (with the year when it's over six months away).
+    func nearDayString(_ date: LocalDate, today: LocalDate) -> String {
+        switch days(from: today, to: date) {
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        case -1: return "Yesterday"
+        default:
+            let f = DateFormatter()
+            f.calendar = calendar
+            f.timeZone = calendar.timeZone
+            f.locale = calendar.locale
+            f.setLocalizedDateFormatFromTemplate(abs(days(from: today, to: date)) <= 183 ? "EEEMMMd" : "MMMdyyyy")
+            return f.string(from: noon(date))
+        }
+    }
+
+    /// "This week", "Next week", else "Week of Mon 9".
+    func nearWeekString(_ date: LocalDate, today: LocalDate) -> String {
+        let start = startOfWeek(containing: date), this = startOfWeek(containing: today)
+        switch days(from: this, to: start) {
+        case 0: return "This week"
+        case 7: return "Next week"
+        default: return "Week of \(nearDayString(start, today: today))"
+        }
+    }
+
     /// "November 2026"
     func monthString(containing date: LocalDate) -> String {
         let f = DateFormatter()

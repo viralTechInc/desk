@@ -96,18 +96,24 @@ struct ChatContextTests {
 
     @Test func everyAccessCanAddEventsUnlessReadOnly() async throws {
         let closed = try await toolNames(.pickedOnly)
-        #expect(closed == ["calendar_add"])
+        #expect(closed == ["calendar_add", "todos_add"])
         let closedReadOnly = try await toolNames(.pickedOnly, approval: .readOnly)
         #expect(closedReadOnly.isEmpty)
         let looking = try await toolNames(.canLook)
         #expect(looking.contains("calendar_add"))
         #expect(looking.contains("calendar_look"))
         #expect(!looking.contains("projects_create"))
+        #expect(looking.contains("todos_add") && looking.contains("todos_list"))
+        #expect(!looking.contains("todos_update"))
         let readOnly = try await toolNames(.canOrganize, approval: .readOnly)
         #expect(!readOnly.contains("calendar_add"))
+        #expect(!readOnly.contains("todos_add"))
         let organizing = try await toolNames(.canOrganize)
         #expect(organizing.contains("projects_create"))
         #expect(organizing.contains("calendar_add"))
+        #expect(organizing.contains("todos_update"))
+        // Mail and meetings are for the Chat page, which passes them in.
+        #expect(!organizing.contains { $0.hasPrefix("mail_") || $0.hasPrefix("meetings_") })
     }
 
     @Test func aPickedOnlyChatPutsAnEventOnTheCalendar() async throws {

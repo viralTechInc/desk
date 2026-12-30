@@ -115,12 +115,44 @@ struct PlanPage: View {
                 Color.clear.frame(height: 12)
             }
 
+            if !isReadOnly {
+                ForEach(model.store.plannedTasks(on: date, today: model.today)
+                        + model.store.plannedTasks(inWeekOf: date, today: model.today)) { plannedRow($0) }
+            }
             ForEach(page.tasks) { task in
                 taskRow(task)
             }
 
             freeWrite
                 .padding(.top, 14)
+        }
+    }
+
+    /// A project's task planned for this day or its week. It stays in its project; ticking it
+    /// here finishes it there.
+    private func plannedRow(_ card: BoardCard) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                Button {
+                    model.store.editTasks(in: card.source) { $0.toggle(id: card.id, on: date) }
+                } label: {
+                    Checkbox(isOn: card.task.isDone)
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(card.task.isDone ? "Done" : "Not done")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.task.text)
+                        .font(DeskFont.task)
+                        .strikethrough(card.task.isDone)
+                        .foregroundStyle(card.task.isDone ? DeskTheme.textTertiary : DeskTheme.textPrimary)
+                    Text(card.listTitle)
+                        .font(.caption)
+                        .foregroundStyle(DeskTheme.textTertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 3.5)
+            }
+            Rule()
         }
     }
 

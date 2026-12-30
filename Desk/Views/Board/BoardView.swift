@@ -3,13 +3,18 @@ import CoreTransferable
 import UniformTypeIdentifiers
 
 /// To-dos: every project's tasks, today's and this week's on one Kanban board. Cards are the
-/// same tasks the other pages show; ticking, renaming or moving one here changes it there.
-/// Like Projects, the board is always mine: a partner's desk never shows on it.
+/// same tasks the other pages show; ticking, changing or moving one here changes it there.
+/// Clicking a card opens its details beside the board. Like Projects, the board is always
+/// mine: a partner's desk never shows on it.
 struct BoardView: View {
     @Environment(AppState.self) private var appState
     @Environment(PlannerStore.self) private var store
 
     @AppStorage("board.scope") private var savedScope: BoardScope = .everything
+    @AppStorage("board.dates") private var dates: BoardDates = .all
+    @AppStorage("board.sort") private var sort: BoardSort = .list
+    /// Raw values of the hidden columns, comma separated.
+    @AppStorage("board.hidden") private var hiddenColumns = ""
     @State private var search = ""
     @State private var showsAllDone = false
     /// Where new to-dos go, once chosen (else the first list the filter shows).
@@ -17,51 +22,144 @@ struct BoardView: View {
 
     /// Finished cards stay on the board this long unless "older" is opened.
     static let doneDays = 7
+    private static let columnGap: CGFloat = 12
+    private static let columnWidths: ClosedRange<CGFloat> = 180...340
+    static let panelWidth: CGFloat = 340
 
     var body: some View {
         let lists = store.boardLists(today: appState.today)
         // A remembered folder or project may have been deleted since.
         let scope = isValid(savedScope, in: lists) ? savedScope : .everything
-        let board = TaskBoard(lists: lists, scope: scope, search: search, doneSince: showsAllDone ? nil : doneSince)
+        let board = TaskBoard(lists: lists, scope: scope, dates: dates, sort: sort, search: search,
+                              doneSince: showsAllDone ? nil : doneSince, today: appState.today, calendar: appState.calendar)
         let targets = lists.filter(scope.includes)
         let target = targets.first { $0.source == chosenTarget } ?? targets.first
+        let hidden = hiddenStages
+        let stages = TaskStage.allCases.filter { !hidden.contains($0) }
+        let isFiltered = scope != .everything || dates != .all || !search.isEmpty
 
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(showsNavigation: false) {
-                BoardHeading(open: board.todo.count + board.doing.count)
-            }
+            header(open: board.openCount, scope: scope, lists: lists, isFiltered: isFiltered)
 
-            HStack(spacing: 10) {
-                BoardFilterMenu(scope: scope, lists: lists, folders: store.folderRecords()) { savedScope = $0 }
-                BoardSearchField(text: $search)
-                    .frame(maxWidth: 260)
-                if scope != .everything || !search.isEmpty {
-                    Button("Clear") {
-                        savedScope = .everything
-                        search = ""
+            HStack(spacing: 0) {
+                GeometryReader { geo in
+                    let count = CGFloat(max(stages.count, 1))
+                    let room = geo.size.width - Theme.margin * 2 - Self.columnGap * (count - 1)
+                    let width = min(max(room / count, Self.columnWidths.lowerBound), Self.columnWidths.upperBound)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal) {
+                            HStack(alignment: .top, spacing: Self.columnGap) {
+                                ForEach(stages) { stage in
+                                    BoardColumn(stage: stage, cards: board.cards(in: stage), lists: lists,
+                                                targets: targets, target: target, dates: dates, isFiltered: isFiltered,
+                                                olderDone: stage == .done ? board.olderDoneCount : 0,
+                                                showsAllDone: $showsAllDone,
+                                                onTarget: { chosenTarget = $0 })
+                                        .frame(width: width)
+                                        .id(stage)
+                                }
+                            }
+                            .padding(.horizontal, Theme.margin)
+                            .frame(height: geo.size.height)
+                        }
+                        .scrollDisabled(width > Self.columnWidths.lowerBound)
+                        .scrollIndicators(.automatic)
+                        // The panel narrows the board: keep the opened card in sight.
+                        .onChange(of: appState.openTaskID) { _, id in
+                            guard let id, let stage = stages.first(where: { board.cards(in: $0).contains { $0.id == id } }) else { return }
+                            Task { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(stage) } }
+                        }
                     }
-                    .buttonStyle(QuietButtonStyle())
-                    .accessibilityIdentifier("board.clear")
                 }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Theme.margin)
-            .padding(.bottom, 14)
 
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(TaskStage.allCases) { stage in
-                    BoardColumn(stage: stage, cards: board.cards(in: stage), lists: lists,
-                                targets: targets, target: target,
-                                isFiltered: scope != .everything || !search.isEmpty,
-                                olderDone: stage == .done ? board.olderDoneCount : 0,
-                                showsAllDone: $showsAllDone,
-                                onTarget: { chosenTarget = $0 })
+                if let id = appState.openTaskID, let list = lists.first(where: { $0.tasks.contains { $0.id == id } }) {
+                    TaskDetail(id: id, source: list.source, lists: lists) { appState.openTaskID = nil }
+                        .id(id)
+                        .frame(width: Self.panelWidth)
+                        .background(Theme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairlineStrong, lineWidth: 1))
+                        .padding(.leading, 14)
+                        .padding(.trailing, Theme.margin)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, Theme.margin)
             .padding(.bottom, Theme.pageBottom)
+            .animation(.easeOut(duration: 0.18), value: appState.openTaskID == nil)
         }
         .id(store.pageGeneration)
+    }
+
+    // MARK: Header
+
+    @ViewBuilder
+    private func header(open: Int, scope: BoardScope, lists: [BoardList], isFiltered: Bool) -> some View {
+        let heading = BoardHeading(open: open)
+        let filters = HStack(spacing: 6) {
+            if isFiltered {
+                Button("Clear") {
+                    savedScope = .everything
+                    dates = .all
+                    search = ""
+                }
+                .buttonStyle(QuietButtonStyle())
+                .accessibilityIdentifier("board.clear")
+            }
+            BoardSearchField(text: $search)
+                .frame(minWidth: 120, idealWidth: 170, maxWidth: 170)
+            BoardFilterMenu(scope: scope, lists: lists, folders: store.folderRecords()) { savedScope = $0 }
+            choiceMenu("Dates", $dates, symbol: "calendar", isActive: dates != .all, id: "board.dates")
+            choiceMenu("Sort", $sort, symbol: "arrow.up.arrow.down", isActive: sort != .list, id: "board.sort")
+            columnsMenu
+        }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                heading
+                Spacer(minLength: 16)
+                filters
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                heading
+                filters
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.top, Theme.headerTop)
+        .padding(.bottom, 16)
+    }
+
+    private func choiceMenu<T: CaseIterable & Identifiable & Hashable>(_ name: String, _ value: Binding<T>, symbol: String,
+                                                                       isActive: Bool, id: String) -> some View where T: BoardChoice, T.AllCases: RandomAccessCollection {
+        FilterMenu(title: value.wrappedValue.label, name: name, symbol: symbol, isActive: isActive, id: id) {
+            Picker(name, selection: value) {
+                ForEach(T.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+    }
+
+    private var hiddenStages: Set<TaskStage> {
+        let hidden = Set(hiddenColumns.split(separator: ",").compactMap { TaskStage(rawValue: String($0)) })
+        return hidden.count == TaskStage.allCases.count ? [] : hidden
+    }
+
+    private var columnsMenu: some View {
+        let hidden = hiddenStages
+        let shown = TaskStage.allCases.count - hidden.count
+        return FilterMenu(title: hidden.isEmpty ? "All columns" : "\(shown) column\(shown == 1 ? "" : "s")", name: "Columns",
+                          symbol: "rectangle.split.3x1", isActive: !hidden.isEmpty, id: "board.columns") {
+            ForEach(TaskStage.allCases) { stage in
+                Toggle(stage.label, isOn: Binding(get: { !hidden.contains(stage) }, set: { show in
+                    var next = hidden
+                    if show { next.remove(stage) } else { next.insert(stage) }
+                    guard next.count < TaskStage.allCases.count else { return }
+                    hiddenColumns = TaskStage.allCases.filter(next.contains).map(\.rawValue).joined(separator: ",")
+                }))
+            }
+            Divider()
+            Button("Show All") { hiddenColumns = "" }.disabled(hidden.isEmpty)
+        }
     }
 
     private var doneSince: Date {
@@ -71,18 +169,22 @@ struct BoardView: View {
 
     private func isValid(_ scope: BoardScope, in lists: [BoardList]) -> Bool {
         switch scope {
-        case .everything, .today, .thisWeek: true
+        case .everything, .noProject: true
         case .folder(let id): store.folderRecord(id) != nil
         case .project: lists.contains(where: scope.includes)
         }
     }
 }
 
+private protocol BoardChoice { var label: String { get } }
+extension BoardDates: BoardChoice {}
+extension BoardSort: BoardChoice {}
+
 private struct BoardHeading: View {
     let open: Int
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("To-dos")
                 .font(Theme.weekHeading)
                 .foregroundStyle(Theme.ink)
@@ -94,12 +196,48 @@ private struct BoardHeading: View {
                 .foregroundStyle(Theme.inkMuted)
                 .accessibilityIdentifier("board.openCount")
         }
+        .fixedSize()
     }
 }
 
 // MARK: - Filters
 
-/// Everything, today, this week, a whole folder, or one project.
+/// A quiet pull-down in the board's header; tinted while it narrows or reorders the board.
+private struct FilterMenu<Content: View>: View {
+    let title: String
+    let name: String
+    let symbol: String
+    let isActive: Bool
+    let id: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Menu { content } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 10.5, weight: .medium))
+                Text(title).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.7)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(isActive ? Theme.accent : Theme.inkMuted)
+            .padding(.horizontal, 9)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isActive ? Theme.selection : Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(name)
+        .accessibilityLabel("\(name): \(title)")
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// Everything, tasks in no project, a whole folder, or one project.
 private struct BoardFilterMenu: View {
     let scope: BoardScope
     let lists: [BoardList]
@@ -107,10 +245,9 @@ private struct BoardFilterMenu: View {
     let onSelect: (BoardScope) -> Void
 
     var body: some View {
-        Menu {
-            option("Everything", .everything)
-            option("Today", .today)
-            option("This week", .thisWeek)
+        FilterMenu(title: title, name: "Projects", symbol: "folder", isActive: scope != .everything, id: "board.filter") {
+            option("All projects", .everything)
+            option("Not in a project", .noProject)
             Divider()
             ForEach(lists.filter { $0.folderID == nil }) { list in
                 if case .project(let id) = list.source { option(list.title, .project(id)) }
@@ -124,29 +261,7 @@ private struct BoardFilterMenu: View {
                     }
                 }
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .font(.system(size: 11, weight: .semibold))
-                Text(title).lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-            }
-            .font(Theme.toolbar)
-            .foregroundStyle(scope == .everything ? Theme.inkMuted : Theme.accent)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(scope == .everything ? .clear : Theme.selection))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.hairlineStrong, lineWidth: 1))
-            .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Choose which to-dos to show")
-        .accessibilityLabel("Show: \(title)")
-        .accessibilityIdentifier("board.filter")
     }
 
     private func option(_ label: String, _ value: BoardScope) -> some View {
@@ -155,9 +270,8 @@ private struct BoardFilterMenu: View {
 
     private var title: String {
         switch scope {
-        case .everything: "Everything"
-        case .today: "Today"
-        case .thisWeek: "This week"
+        case .everything: "All projects"
+        case .noProject: "Not in a project"
         case .folder(let id): folders.first { $0.id == id }?.name ?? "Folder"
         case .project(let id): lists.first { $0.source == .project(id) }?.title ?? "Project"
         }
@@ -173,7 +287,7 @@ private struct BoardSearchField: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.inkFaint)
                 .accessibilityHidden(true)
-            TextField("", text: $text, prompt: Text("Search to-dos").foregroundStyle(Theme.inkFaint))
+            TextField("", text: $text, prompt: Text("Search").foregroundStyle(Theme.inkFaint))
                 .textFieldStyle(.plain)
                 .font(Theme.caption)
                 .foregroundStyle(Theme.ink)
@@ -188,13 +302,14 @@ private struct BoardSearchField: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.hairlineStrong, lineWidth: 1))
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
     }
 }
 
 /// A menu of lists, folders as submenus: where a new to-do goes, or where to move one.
-private struct ListChoices: View {
+struct ListChoices: View {
     let lists: [BoardList]
     let current: TaskSource?
     let onSelect: (TaskSource) -> Void
@@ -231,12 +346,38 @@ private struct CardDrag: Codable, Transferable {
     }
 }
 
+/// A column's ring: empty, half or full like the work itself, in the column's colour.
+struct StageIcon: View {
+    let stage: TaskStage
+    var size: CGFloat = 13
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(Theme.color(stage))
+            .frame(width: size + 3)
+            .accessibilityHidden(true)
+    }
+
+    private var symbol: String {
+        switch stage {
+        case .backlog: "circle.dotted"
+        case .todo: "circle"
+        case .doing: "circle.lefthalf.filled"
+        case .followup: "arrow.clockwise.circle"
+        case .waiting: "pause.circle"
+        case .done: "checkmark.circle.fill"
+        }
+    }
+}
+
 private struct BoardColumn: View {
     let stage: TaskStage
     let cards: [BoardCard]
     let lists: [BoardList]
     let targets: [BoardList]
     let target: BoardList?
+    let dates: BoardDates
     let isFiltered: Bool
     let olderDone: Int
     @Binding var showsAllDone: Bool
@@ -245,46 +386,55 @@ private struct BoardColumn: View {
     @Environment(AppState.self) private var appState
     @Environment(PlannerStore.self) private var store
     @State private var isTargeted = false
+    @State private var isAdding = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                SectionLabel(text: stage.label)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                StageIcon(stage: stage)
+                Text(stage.label)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
                 Text("\(cards.count)")
                     .font(Theme.caption)
                     .monospacedDigit()
-                    .foregroundStyle(Theme.inkFaint)
+                    .foregroundStyle(Theme.inkMuted)
                     .accessibilityIdentifier("board.\(stage.rawValue).count")
                 Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
-            .padding(.bottom, 8)
-
-            if stage != .done, let target {
-                NewCardRow(stage: stage, target: target, targets: targets, onTarget: onTarget) { text in
-                    store.editTasks(in: target.source) { tasks in
-                        let task = tasks.addTask(text)
-                        tasks.setStage(stage, id: task.id)
+                if stage != .done, target != nil {
+                    Button { isAdding.toggle() } label: {
+                        Image(systemName: isAdding ? "xmark" : "plus")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.inkMuted)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .help(isAdding ? "Stop adding" : "Add to \(stage.label)")
+                    .accessibilityLabel(isAdding ? "Stop adding" : "Add to \(stage.label)")
+                    .accessibilityIdentifier("board.\(stage.rawValue).new")
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
             }
+            .padding(.leading, 4)
+            .frame(height: 22)
 
             ScrollView(.vertical) {
                 LazyVStack(spacing: 8) {
+                    if isAdding, let target {
+                        NewCard(stage: stage, target: target, targets: targets, onTarget: onTarget,
+                                onCancel: { isAdding = false }) { add($0, to: target.source) }
+                    }
                     ForEach(cards) { card in
                         CardView(card: card, lists: lists) { setStage($0, card.id) }
                             .draggable(CardDrag(boardCardID: card.id))
                     }
-                    if cards.isEmpty {
+                    if cards.isEmpty, !isAdding {
                         Text(emptyText)
                             .font(Theme.caption)
                             .foregroundStyle(Theme.inkFaint)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 4)
-                            .padding(.vertical, 6)
                     }
                     if stage == .done, olderDone > 0 || showsAllDone {
                         Button(showsAllDone ? "Show the last \(BoardView.doneDays) days only" : "Show \(olderDone) older") {
@@ -294,16 +444,15 @@ private struct BoardColumn: View {
                         .accessibilityIdentifier("board.olderDone")
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(1)
                 .padding(.bottom, 12)
             }
-            .scrollIndicators(.automatic)
+            .scrollIndicators(.never)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(isTargeted ? Theme.selection : Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-            .strokeBorder(isTargeted ? Theme.accent : Theme.hairline, lineWidth: 1))
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(isTargeted ? Theme.color(stage).opacity(0.10) : .clear)
+            .padding(-5))
         .contentShape(Rectangle())
         .dropDestination(for: CardDrag.self) { drags, _ in
             drags.forEach { setStage(stage, $0.boardCardID) }
@@ -312,6 +461,18 @@ private struct BoardColumn: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(stage.label)
         .accessibilityIdentifier("board.\(stage.rawValue)")
+    }
+
+    /// A to-do added while the board shows only today or this week is planned for then, so it
+    /// doesn't vanish on Return.
+    private func add(_ text: String, to source: TaskSource) {
+        var tasks = [TaskItem(text: text)]
+        tasks.setStage(stage, id: tasks[0].id)
+        if case .project = source {
+            if dates == .today { tasks[0].plan = .day(appState.today) }
+            if dates == .thisWeek { tasks[0].plan = .week(appState.today) }
+        }
+        store.addTask(tasks[0], to: source)
     }
 
     /// Looks the task up among all lists: a dropped card comes from another column.
@@ -323,69 +484,68 @@ private struct BoardColumn: View {
     }
 
     private var emptyText: String {
-        if isFiltered { return "Nothing here with this filter." }
+        if isFiltered { return "Nothing with this filter" }
         return switch stage {
-        case .todo: "All clear. Add a to-do above."
-        case .doing: "Drag a card here when you start on it."
-        case .done: olderDone > 0 ? "Nothing finished in the last \(BoardView.doneDays) days." : "Finished to-dos land here."
+        case .backlog: "Someday, not yet"
+        case .todo: "All clear"
+        case .doing: "Drag a card here when you start"
+        case .followup: "People to get back to"
+        case .waiting: "Things others owe you"
+        case .done: olderDone > 0 ? "Nothing in the last \(BoardView.doneDays) days" : "Finished to-dos land here"
         }
     }
 }
 
-/// Type and press Return. The line under it says which list the to-do goes to.
-private struct NewCardRow: View {
+/// Type and press Return; stays for the next one. The line under it says which list it goes to.
+private struct NewCard: View {
     let stage: TaskStage
     let target: BoardList
     let targets: [BoardList]
     let onTarget: (TaskSource) -> Void
+    let onCancel: () -> Void
     let onAdd: (String) -> Void
 
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: "plus")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.inkFaint)
-                    .accessibilityHidden(true)
-                TextField("", text: $draft, prompt: Text("Add a to-do…").foregroundStyle(Theme.inkFaint))
-                    .textFieldStyle(.plain)
-                    .font(Theme.eventLabel)
-                    .foregroundStyle(Theme.ink)
-                    .focused($focused)
-                    .onSubmit(submit)
-                    .accessibilityLabel("Add to \(stage.label)")
-                    .accessibilityIdentifier("board.\(stage.rawValue).add")
-            }
-            if focused || !draft.isEmpty {
-                Menu {
-                    ListChoices(lists: targets, current: target.source, onSelect: onTarget)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("in \(target.title)").lineLimit(1)
-                        if targets.count > 1 {
-                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-                        }
-                    }
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.inkMuted)
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("", text: $draft, prompt: Text("What needs doing?").foregroundStyle(Theme.inkFaint))
+                .textFieldStyle(.plain)
+                .font(Theme.eventLabel)
+                .foregroundStyle(Theme.ink)
+                .focused($focused)
+                .onSubmit(submit)
+                .onExitCommand(perform: onCancel)
+                // After the button's own event, or a focused search field keeps the keyboard.
+                .task {
+                    try? await Task.sleep(for: .milliseconds(30))
+                    focused = true
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .disabled(targets.count < 2)
-                .padding(.leading, 18)
-                .accessibilityLabel("Goes in \(target.title)")
-                .accessibilityIdentifier("board.\(stage.rawValue).target")
+                .accessibilityLabel("Add to \(stage.label)")
+                .accessibilityIdentifier("board.\(stage.rawValue).add")
+            Menu {
+                ListChoices(lists: targets, current: target.source, onSelect: onTarget)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("in \(target.title)").lineLimit(1)
+                    if targets.count > 1 { Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)) }
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.inkMuted)
+                .contentShape(Rectangle())
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .disabled(targets.count < 2)
+            .accessibilityLabel("Goes in \(target.title)")
+            .accessibilityIdentifier("board.\(stage.rawValue).target")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .strokeBorder(Theme.hairlineStrong, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.color(stage).opacity(0.7), lineWidth: 1))
     }
 
     private func submit() {
@@ -406,141 +566,77 @@ private struct CardView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(PlannerStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
-    @State private var editing = false
-    @State private var draft = ""
-    @FocusState private var focused: Bool
 
     private var task: TaskItem { card.task }
+    private var isOpen: Bool { appState.openTaskID == card.id }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 9) {
-            Button { onStage(task.isDone ? .todo : .done) } label: {
-                CheckCircle(done: task.isDone, emphasized: hovering)
-            }
-            .buttonStyle(.plain)
-            .help(task.isDone ? "Mark as not done" : "Mark as done")
-            .accessibilityLabel(task.isDone ? "Done" : "Not done")
-            .accessibilityIdentifier("board.check.\(task.text)")
-
-            VStack(alignment: .leading, spacing: 5) {
-                if editing {
-                    TextField("", text: $draft, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .font(Theme.eventLabel)
-                        .foregroundStyle(Theme.ink)
-                        .focused($focused)
-                        .onSubmit(commit)
-                        .onExitCommand { editing = false }
-                        .onAppear { focused = true }
-                        .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
-                        .accessibilityLabel("To-do")
-                        .accessibilityIdentifier("board.edit")
-                } else {
-                    Text(task.text)
-                        .font(Theme.eventLabel)
-                        .foregroundStyle(task.isDone ? Theme.inkFaint : Theme.ink)
-                        .strikethrough(task.isDone, color: Theme.inkFaint)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("board.card.\(task.text)")
-                }
-                Button(action: open) {
-                    HStack(spacing: 4) {
-                        Image(systemName: sourceSymbol).font(.system(size: 9, weight: .medium))
-                        Text(card.listTitle).lineLimit(1)
-                    }
+        let tint = Theme.color(task.stage)
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(card.listTitle)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.inkMuted)
-                    .contentShape(Rectangle())
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button { onStage(task.isDone ? .todo : .done) } label: {
+                    CheckCircle(done: task.isDone, emphasized: hovering)
+                        .scaleEffect(0.84)
                 }
                 .buttonStyle(.plain)
-                .help("Open \(card.listTitle)")
+                .opacity(hovering || task.isDone ? 1 : 0.55)
+                .help(task.isDone ? "Mark as not done" : "Mark as done")
+                .accessibilityLabel(task.isDone ? "Done" : "Not done")
+                .accessibilityIdentifier("board.check.\(task.text)")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let next = nextStage {
-                Button { onStage(next) } label: {
-                    Image(systemName: next == .doing ? "arrow.right" : "arrow.left")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.inkMuted)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .opacity(hovering ? 1 : 0)
-                .help("Move to \(next.label)")
-                .accessibilityLabel("Move to \(next.label)")
-                .accessibilityIdentifier("board.step.\(task.text)")
-            }
+            Text(task.text)
+                .font(Theme.eventLabel)
+                .foregroundStyle(task.isDone ? Theme.inkMuted : Theme.ink)
+                .strikethrough(task.isDone, color: Theme.inkFaint)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("board.card.\(task.text)")
+            TaskChips(task: task, source: card.source)
+                .padding(.top, 3)
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.surfaceRaised))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .strokeBorder(hovering ? Theme.hairlineStrong : Theme.hairline, lineWidth: 1))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 11)
+        .padding(.trailing, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .background(shape.fill(tint.opacity(colorScheme == .dark ? (hovering ? 0.15 : 0.10) : (hovering ? 0.12 : 0.07))))
+        .background(shape.fill(Theme.surface))
+        .overlay(shape.strokeBorder(isOpen ? tint : tint.opacity(hovering ? 0.5 : 0.28), lineWidth: isOpen ? 1.5 : 1))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture(count: 2, perform: startEditing)
-        .contextMenu {
-            ForEach(TaskStage.allCases.filter { $0 != task.stage }) { stage in
-                Button("Move to \(stage.label)") { onStage(stage) }
-            }
-            Divider()
-            Button("Edit") { startEditing() }
-            Menu("Move to List") {
-                ListChoices(lists: lists, current: card.source) { store.moveTask(task.id, from: card.source, to: $0) }
-            }
-            Button("Open \(card.listTitle)", action: open)
-            Divider()
-            Button("Delete", role: .destructive) {
-                withAnimation(.easeOut(duration: 0.15)) {
-                    store.editTasks(in: card.source) { $0.remove(id: task.id) }
-                }
-            }
-        }
+        .onTapGesture { appState.openTaskID = isOpen ? nil : card.id }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Open") { appState.openTaskID = card.id }
+        .contextMenu { menu }
         .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
-    /// The one-click move beside the check circle: start it, or put it back.
-    private var nextStage: TaskStage? {
-        switch task.stage {
-        case .todo: .doing
-        case .doing: .todo
-        case .done: nil
+    @ViewBuilder private var menu: some View {
+        Button("Open") { appState.openTaskID = card.id }
+        Divider()
+        Menu("Column") {
+            ForEach(TaskStage.allCases) { stage in
+                Toggle(stage.label, isOn: Binding(get: { task.stage == stage }, set: { _ in onStage(stage) }))
+            }
         }
-    }
-
-    private var sourceSymbol: String {
-        switch card.source {
-        case .day: ViewMode.day.symbol
-        case .week: ViewMode.week.symbol
-        case .project: ViewMode.projects.symbol
+        Menu("Flag") { FlagChoices(current: task.priority) { flag in store.updateTask(task.id, in: card.source) { $0.priority = flag } } }
+        Menu("Plan for") { PlanChoices(source: card.source, plan: task.plan) { store.planTask(task.id, in: card.source, for: $0) } }
+        Menu("Move to List") {
+            ListChoices(lists: lists, current: card.source) { store.moveTask(task.id, from: card.source, to: $0) }
         }
-    }
-
-    private func startEditing() {
-        draft = task.text
-        editing = true
-    }
-
-    /// Keeps the old words when the new ones are blank.
-    private func commit() {
-        guard editing else { return }
-        editing = false
-        let text = draft.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
-        store.editTasks(in: card.source) { $0.setText(text, id: task.id) }
-    }
-
-    private func open() {
-        switch card.source {
-        case .project(let id): appState.showProjects(selecting: id)
-        case .day(let date):
-            appState.showPartner(nil)
-            appState.showDay(date)
-        case .week:
-            // The week's list sits beside the day's on the Day page.
-            appState.showPartner(nil)
-            appState.showDay(appState.today)
+        Divider()
+        Button("Delete", role: .destructive) {
+            withAnimation(.easeOut(duration: 0.15)) {
+                store.editTasks(in: card.source) { $0.remove(id: task.id) }
+            }
         }
     }
 }

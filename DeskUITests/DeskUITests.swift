@@ -123,26 +123,40 @@ final class DeskUITests: XCTestCase {
         app.typeKey("7", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["boardHeading"].waitForExistence(timeout: 5), "⌘7 should open To-dos")
 
+        app.buttons["board.todo.new"].firstMatch.click()
         let add = app.textFields["board.todo.add"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 3))
-        add.click()
         app.typeText("Drag me\r")
         let card = app.descendants(matching: .any).matching(identifier: "board.card.Drag me").firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 3))
+        app.buttons["board.todo.new"].firstMatch.click()   // stop adding
 
-        let doingAdd = app.textFields["board.doing.add"].firstMatch
-        let doingX = doingAdd.frame.midX
-        card.click(forDuration: 0.4, thenDragTo: doingAdd)
-        XCTAssertTrue(waitUntil(timeout: 5) { abs(card.frame.midX - doingX) < doingAdd.frame.width }, "the card should land in Doing")
+        let doing = app.buttons["board.doing.new"].firstMatch.frame
+        let done = app.staticTexts["board.done.count"].firstMatch.frame
+        card.click(forDuration: 0.4, thenDragTo: app.staticTexts["board.doing.count"].firstMatch)
+        XCTAssertTrue(waitUntil(timeout: 5) { card.frame.minX > doing.maxX - 200 && card.frame.minX < doing.maxX },
+                      "the card should land in Doing")
 
-        app.buttons["board.check.Drag me"].firstMatch.click()
-        XCTAssertTrue(waitUntil(timeout: 5) { card.frame.minX > doingAdd.frame.maxX }, "ticking a card should move it to Done")
+        // A click opens it; its words and notes can be edited there.
+        card.click()
+        let title = app.descendants(matching: .any).matching(identifier: "task.title").firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "clicking a card should open its details")
+        title.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Drag me twice")
+        let renamed = app.descendants(matching: .any).matching(identifier: "board.card.Drag me twice").firstMatch
+        XCTAssertTrue(renamed.waitForExistence(timeout: 3), "the card should follow the title")
+        app.buttons["task.close"].firstMatch.click()
+        XCTAssertTrue(waitUntil(timeout: 3) { !title.exists })
+
+        app.buttons["board.check.Drag me twice"].firstMatch.click()
+        XCTAssertTrue(waitUntil(timeout: 5) { renamed.frame.minX >= done.minX - 60 }, "ticking a card should move it to Done")
 
         // The same task is on the Day page.
         app.typeKey("1", modifierFlags: .command)
         let task = app.textFields["task.1"].firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 5))
-        XCTAssertEqual(task.value as? String, "Drag me")
+        XCTAssertEqual(task.value as? String, "Drag me twice")
     }
 
     func testNotesAndPrioritiesSurviveNavigationAndRelaunch() throws {

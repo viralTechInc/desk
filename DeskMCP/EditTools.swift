@@ -169,6 +169,7 @@ enum EditTools {
         task.isDone = done
         task.doneAt = done ? s.now : nil
         task.isDoing = nil
+        task.column = nil
         // A finished task stays on the day it was finished.
         if case .day(let date) = home { task.doneOn = done ? date.key : nil } else { task.doneOn = done ? s.today.key : nil }
     }

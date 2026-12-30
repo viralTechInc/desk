@@ -21,7 +21,8 @@ struct PendingApproval: Identifiable {
 
     var summary: String {
         let args = call.arguments.objectValue ?? [:]
-        let detail = ["path", "from", "to", "project", "name", "title", "date", "start", "end"].compactMap { key in args[key]?.stringValue.map { "\(key): \($0)" } }
+        let detail = ["path", "from", "to", "project", "name", "title", "date", "start", "end",
+                      "text", "column", "due", "plan_day", "plan_week"].compactMap { key in args[key]?.stringValue.map { "\(key): \($0)" } }
         return ([AssistantModel.label(for: call.name)] + detail).joined(separator: "\n")
     }
 }
@@ -62,6 +63,9 @@ final class AssistantModel {
     private(set) var lines: [AssistantLine] = []
     private(set) var isWorking = false
     var pendingApproval: PendingApproval?
+
+    /// The connected mailboxes, for the Chat page only (the Assistant window never sees mail).
+    @ObservationIgnored var mail: (any MailReading)?
 
     @ObservationIgnored private let store: PlannerStore?
     @ObservationIgnored private let defaults: UserDefaults
@@ -244,6 +248,7 @@ final class AssistantModel {
         let made = try DeskAssistant.makeSession(
             provider: makeProvider(config), store: store,
             options: AgentOptions(effort: config.kind == .anthropic ? .high : nil, approval: approval), access: access,
+            mail: mail, meetings: accessKey != nil,
             // Holds the model strongly; newConversation() drops the session and with it this.
             approver: { [self] call, effect in
                 await withCheckedContinuation { continuation in
@@ -285,6 +290,11 @@ final class AssistantModel {
         if call.name == CalendarTools.addName {
             return ["title", "date", "start"].compactMap { args[$0]?.stringValue }.joined(separator: " · ")
         }
+        if call.name == TaskTools.addName {
+            return ["text", "project"].compactMap { args[$0]?.stringValue }.joined(separator: " · ")
+        }
+        // An id means nothing to a person; the changed words do.
+        if call.name == TaskTools.updateName { return args["text"]?.stringValue ?? args["column"]?.stringValue }
         if let from = args["from"]?.stringValue, let to = args["to"]?.stringValue { return "\(from) → \(to)" }
         for key in ["path", "project", "title", "name", "query", "topic"] {
             if let v = args[key]?.stringValue, !v.isEmpty { return v }
@@ -312,6 +322,14 @@ final class AssistantModel {
         case "projects_move": "Moved a project"
         case CalendarTools.addName: "Add to your calendar"
         case CalendarTools.lookName: "Looked at your calendar"
+        case TaskTools.addName: "Add a to-do"
+        case TaskTools.listName: "Looked at your to-dos"
+        case TaskTools.updateName: "Change a to-do"
+        case MailTools.listName: "Looked at your unread mail"
+        case MailTools.searchName: "Searched your mail"
+        case MailTools.readName: "Read an email"
+        case MeetingTools.listName: "Looked at your meetings"
+        case MeetingTools.readName: "Read a meeting"
         default: tool
         }
     }

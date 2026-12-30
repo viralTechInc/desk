@@ -97,6 +97,14 @@ final class AppState {
         show(.inbox)
     }
 
+    /// The to-do whose details are open beside the board.
+    var openTaskID: UUID?
+
+    func showTask(_ id: UUID) {
+        show(.board)
+        openTaskID = id
+    }
+
     func showPartner(_ id: String?) {
         guard id != viewingPartnerID else { return }
         viewingPartnerID = id
@@ -242,12 +250,14 @@ final class AppState {
         selectedOccurrenceID = nil
         showShortcutHelp = false
         renamingFolderID = nil
+        openTaskID = nil
     }
 
     /// Esc: close whatever is open, else deselect.
     func escape() {
         if showShortcutHelp { showShortcutHelp = false; return }
         if renamingFolderID != nil { renamingFolderID = nil; return }
+        if openTaskID != nil { openTaskID = nil; return }
         if editingOccurrenceID != nil { editingOccurrenceID = nil; editingIsNew = false; return }
         selectedOccurrenceID = nil
     }

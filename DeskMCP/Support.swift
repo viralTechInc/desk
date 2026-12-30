@@ -227,6 +227,15 @@ extension Session {
     func json(_ task: TaskItem) -> JSON {
         var j: JSON = ["id": task.id.uuidString, "text": task.text, "done": task.isDone]
         if task.stage == .doing { j["in_progress"] = true }
+        if !task.isDone, task.stage != .todo { j["column"] = task.stage.label }
+        if let due = task.dueDate { j["due"] = due.isoString }
+        if let flag = task.priority { j["flag"] = flag.rawValue }
+        if let notes = task.notes, !notes.isEmpty { j["notes"] = notes }
+        switch task.plan {
+        case .day(let day): j["planned_day"] = day.isoString
+        case .week(let day): j["planned_week"] = calendar.startOfWeek(containing: day).isoString
+        case nil: break
+        }
         if let at = task.doneAt { j["done_at"] = stamp(at) }
         return j
     }
