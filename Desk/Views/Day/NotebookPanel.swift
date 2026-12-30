@@ -17,6 +17,8 @@ struct NotebookPanel: View {
     }
 
     var body: some View {
+        let plannedDay = store.plannedTasks(on: editor.date, today: appState.today)
+        let plannedWeek = store.plannedTasks(inWeekOf: editor.date, today: appState.today)
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(text: "Top priorities")
                 .padding(.bottom, 6)
@@ -31,14 +33,14 @@ struct NotebookPanel: View {
                         SectionLabel(text: "Brain dump")
                             .fixedSize()
                         Spacer(minLength: 0)
-                        TaskCount(tasks: editor.tasks)
+                        TaskCount(tasks: plannedDay.map(\.task) + editor.tasks)
                         TaskSuggestionsButton(
                             notes: editor.brainDump,
                             tasks: Binding(get: { editor.tasks }, set: { editor.tasks = $0 }),
                             idPrefix: "task", answersMenuCommand: true)
                     }
                     .padding(.bottom, 4)
-                    BrainDumpEditor(editor: editor)
+                    BrainDumpEditor(editor: editor, planned: plannedDay)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.trailing, Theme.padding)
@@ -62,14 +64,14 @@ struct NotebookPanel: View {
                                 .accessibilityIdentifier("day.reviewNudge")
                         }
                         Spacer(minLength: 0)
-                        TaskCount(tasks: weekEditor.tasks.visible(on: editor.date, calendar: appState.calendar))
+                        TaskCount(tasks: plannedWeek.map(\.task) + weekEditor.tasks.visible(on: editor.date, calendar: appState.calendar))
                         TaskSuggestionsButton(
                             notes: weekEditor.brainDump,
                             tasks: Binding(get: { weekEditor.tasks }, set: { weekEditor.tasks = $0 }),
                             idPrefix: "weekTask")
                     }
                     .padding(.bottom, 4)
-                    WeekBrainDumpEditor(editor: weekEditor, day: editor.date)
+                    WeekBrainDumpEditor(editor: weekEditor, day: editor.date, planned: plannedWeek)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.leading, Theme.padding)
@@ -156,12 +158,15 @@ private struct PriorityRow: View {
 struct BrainDumpEditor: View {
     @Environment(AppState.self) private var appState
     let editor: DayPageEditor
+    var planned: [BoardCard] = []
 
     var body: some View {
         BrainDumpPage(
             tasks: Binding(get: { editor.tasks }, set: { editor.tasks = $0 }),
             idPrefix: "task",
             day: editor.date,
+            source: .day(editor.date),
+            planned: planned,
             text: Binding(get: { editor.brainDump }, set: { editor.brainDump = $0 }),
             hint: "Write freely — thoughts, ideas, reminders. Tasks go in the list above.",
             focusToken: appState.focusRequest.target == .brainDump ? appState.focusRequest.token : 0,
@@ -176,6 +181,7 @@ struct WeekBrainDumpEditor: View {
     let editor: WeekPageEditor
     /// The day whose page shows this week list.
     let day: LocalDate
+    var planned: [BoardCard] = []
 
     var body: some View {
         let calendar = appState.calendar
@@ -185,6 +191,8 @@ struct WeekBrainDumpEditor: View {
                 set: { editor.tasks = editor.tasks.replacingVisible($0, on: day, calendar: calendar) }),
             idPrefix: "weekTask",
             day: day,
+            source: .week(editor.weekStart),
+            planned: planned,
             text: Binding(get: { editor.brainDump }, set: { editor.brainDump = $0 }),
             hint: "Loose ends, carry-overs and ideas for the whole week.",
             focusToken: 0,
@@ -198,6 +206,8 @@ struct BrainDumpPage: View {
     @Binding var tasks: [TaskItem]
     let idPrefix: String
     let day: LocalDate
+    let source: TaskSource
+    let planned: [BoardCard]
     @Binding var text: String
     let hint: String
     let focusToken: Int
@@ -206,7 +216,8 @@ struct BrainDumpPage: View {
     var body: some View {
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 0) {
-                CappedTaskList(tasks: $tasks, idPrefix: idPrefix, day: day, maxHeight: max(120, geo.size.height * 0.55))
+                CappedTaskList(tasks: $tasks, idPrefix: idPrefix, day: day, maxHeight: max(120, geo.size.height * 0.55),
+                               source: source, planned: planned)
                     .padding(.bottom, 8)
                 NotesEditor(text: $text, hint: hint, focusToken: focusToken, accessibilityLabel: accessibilityLabel)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -221,14 +232,18 @@ struct NotesEditor: View {
     let hint: String
     let focusToken: Int
     let accessibilityLabel: String
+    /// Rules on the empty page, like a notebook.
+    var isRuled = true
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                RuledPaper()
-                    .padding(.top, 2)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if isRuled {
+                    RuledPaper()
+                        .padding(.top, 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 Text(hint)
                     .font(Theme.body)
                     .foregroundStyle(Theme.inkFaint)

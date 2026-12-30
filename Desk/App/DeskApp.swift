@@ -88,6 +88,7 @@ final class AppModel {
         self.voice = VoiceController(store: store, settings: settings, appState: appState, calendarService: calendarService)
         self.assistant = AssistantModel(store: store)
         self.chat = AssistantModel(store: store, chatKey: "chat")
+        chat.mail = mail
         self.startupError = startupError
         // The meeting copilot talks to the model chosen on the Chat page.
         voice.copilotProvider = { [chat] in

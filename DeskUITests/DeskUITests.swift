@@ -11,6 +11,7 @@ final class DeskUITests: XCTestCase {
         // A throwaway store inside the app's sandbox container, unique per test.
         app.launchEnvironment["DESK_SCRATCH_STORE"] = "uitest-\(UUID().uuidString)"
         app.launchEnvironment["DESK_WINDOW_SIZE"] = "1440x900"
+        app.launchEnvironment["DESK_NO_KEYCHAIN"] = "1"
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
     }
@@ -116,6 +117,68 @@ final class DeskUITests: XCTestCase {
         XCTAssertTrue(waitUntil { (notes.value as? String)?.contains("tn jk wd") == true })
         XCTAssertEqual(app.staticTexts["dateHeading"].label, heading, "typing letters must not navigate")
         XCTAssertTrue((notes.value as? String)?.contains("\tindented") == true)
+    }
+
+    func testBoardAddsStartsAndDragsCards() throws {
+        app.typeKey("7", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["boardHeading"].waitForExistence(timeout: 5), "⌘7 should open To-dos")
+
+        app.buttons["board.todo.new"].firstMatch.click()
+        let add = app.textFields["board.todo.add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 3))
+        app.typeText("Drag me\r")
+        let card = app.descendants(matching: .any).matching(identifier: "board.card.Drag me").firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        app.buttons["board.todo.new"].firstMatch.click()   // stop adding
+
+        let heading = app.staticTexts["boardHeading"].frame
+        let doing = app.buttons["board.doing.new"].firstMatch.frame
+        let done = app.staticTexts["board.done.count"].firstMatch.frame
+        card.click(forDuration: 0.4, thenDragTo: app.staticTexts["board.doing.count"].firstMatch)
+        XCTAssertTrue(waitUntil(timeout: 5) { card.frame.minX > doing.maxX - 200 && card.frame.minX < doing.maxX },
+                      "the card should land in Doing")
+
+        // A click opens it; its words and notes can be edited there.
+        card.click()
+        let title = app.descendants(matching: .any).matching(identifier: "task.title").firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "clicking a card should open its details")
+        title.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Drag me twice")
+        let renamed = app.descendants(matching: .any).matching(identifier: "board.card.Drag me twice").firstMatch
+        XCTAssertTrue(renamed.waitForExistence(timeout: 3), "the card should follow the title")
+        let notes = app.sheets.textViews.firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 3))
+        notes.click()
+        app.typeText("td first line")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 5) { !title.exists }, "Esc should close the pop-up")
+        XCTAssertTrue(app.staticTexts["boardHeading"].exists, "typing in the pop-up must not switch pages")
+
+        // Reopened, the notes are there and the keyboard is in them. Esc closes an open picker
+        // first; a click outside closes the pop-up.
+        renamed.click()
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        XCTAssertTrue((notes.value as? String)?.contains("td first line") == true, "notes typed right before closing are kept")
+        app.buttons["task.due"].firstMatch.click()
+        let picker = app.popovers.firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 3) { !picker.exists })
+        XCTAssertTrue(title.exists, "Esc in the date picker closes only the picker")
+        // The page behind a sheet is hidden from the test, so click where its heading was.
+        title.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: heading.midX - title.frame.minX, dy: heading.midY - title.frame.minY)).click()
+        XCTAssertTrue(waitUntil(timeout: 5) { !title.exists }, "a click outside should close the pop-up")
+
+        app.buttons["board.check.Drag me twice"].firstMatch.click()
+        XCTAssertTrue(waitUntil(timeout: 5) { renamed.frame.minX >= done.minX - 60 }, "ticking a card should move it to Done")
+
+        // The same task is on the Day page.
+        app.typeKey("1", modifierFlags: .command)
+        let task = app.textFields["task.1"].firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+        XCTAssertEqual(task.value as? String, "Drag me twice")
     }
 
     func testNotesAndPrioritiesSurviveNavigationAndRelaunch() throws {

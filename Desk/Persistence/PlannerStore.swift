@@ -188,6 +188,21 @@ final class PlannerStore {
         return carried.count
     }
 
+    /// Days and weeks after today's that hold open tasks, for the To-dos board.
+    func upcomingLists(after today: LocalDate, week: LocalDate) -> [BoardList] {
+        let todayKey = today.key, weekKey = week.key
+        let days = fetch(FetchDescriptor<DailyPage>(predicate: #Predicate { $0.dateKey > todayKey && $0.tasksRaw != nil },
+                                                    sortBy: [SortDescriptor(\.dateKey)]))
+        let weeks = fetch(FetchDescriptor<WeeklyPage>(predicate: #Predicate { $0.weekStartKey > weekKey && $0.tasksRaw != nil },
+                                                    sortBy: [SortDescriptor(\.weekStartKey)]))
+        let lists = days.compactMap { LocalDate(key: $0.dateKey) }.map {
+            BoardList(source: .day($0), title: calendar.nearDayString($0, today: today), tasks: editor(for: $0).tasks)
+        } + weeks.compactMap { LocalDate(key: $0.weekStartKey) }.map {
+            BoardList(source: .week($0), title: calendar.nearWeekString($0, today: today), tasks: weekEditor(for: $0).tasks)
+        }
+        return lists.filter { $0.tasks.contains { !$0.isDone } }
+    }
+
     func weekReview(for weekStart: LocalDate) -> WeekReview? { fetchWeek(weekStart)?.review }
 
     /// Saves the end-of-week review on its week (debounced like other notebook text). Views

@@ -25,6 +25,9 @@ struct RootView: View {
                 } else if appState.viewMode == .meetings {
                     // Transcripts are mine too; they never travel to a partner.
                     MeetingsPage()
+                } else if appState.viewMode == .board {
+                    // The board gathers my lists, projects included; never a partner's.
+                    BoardView()
                 } else if appState.viewMode == .projects {
                     // Projects are always mine; they never travel to a partner.
                     ProjectsView()
@@ -38,7 +41,7 @@ struct RootView: View {
                     case .day: DayView()
                     case .week: WeekView()
                     case .month: MonthView()
-                    case .projects, .inbox, .meetings, .chat: EmptyView()
+                    case .board, .projects, .inbox, .meetings, .chat: EmptyView()
                     }
                 }
             }
@@ -50,6 +53,7 @@ struct RootView: View {
         .preferredColorScheme(settings.appearance.colorScheme)
         .sheet(isPresented: $appState.showShortcutHelp) { ShortcutHelpView() }
         .sheet(isPresented: $appState.showWeeklyReview) { WeeklyReviewView() }
+        .sheet(item: $appState.openTask) { TaskSheet(open: $0) }
         .sheet(item: Binding(get: { voice.meetingPlan }, set: { voice.meetingPlan = $0 })) { plan in
             MeetingSetupSheet(plan: plan)
         }

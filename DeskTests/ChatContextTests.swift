@@ -86,6 +86,90 @@ struct ChatContextTests {
         #expect(!names.contains("library_write_note"))
     }
 
+    private func toolNames(_ access: ChatAccess, approval: ApprovalPolicy = .askBeforeDestructive) async throws -> [String] {
+        let script = ScriptedProvider(replies: [ScriptedProvider.say("ok")])
+        let session = try DeskAssistant.makeSession(provider: script, store: try TestSupport.store(), library: try library(),
+                                                    options: AgentOptions(approval: approval), access: access, approver: nil)
+        _ = try await session.send("hi")
+        return script.requests.first?.tools.map(\.name) ?? []
+    }
+
+    @Test func everyAccessCanAddEventsUnlessReadOnly() async throws {
+        let closed = try await toolNames(.pickedOnly)
+        #expect(closed == ["calendar_add", "todos_add"])
+        let closedReadOnly = try await toolNames(.pickedOnly, approval: .readOnly)
+        #expect(closedReadOnly.isEmpty)
+        let looking = try await toolNames(.canLook)
+        #expect(looking.contains("calendar_add"))
+        #expect(looking.contains("calendar_look"))
+        #expect(!looking.contains("projects_create"))
+        #expect(looking.contains("todos_add") && looking.contains("todos_list"))
+        #expect(!looking.contains("todos_update"))
+        let readOnly = try await toolNames(.canOrganize, approval: .readOnly)
+        #expect(!readOnly.contains("calendar_add"))
+        #expect(!readOnly.contains("todos_add"))
+        let organizing = try await toolNames(.canOrganize)
+        #expect(organizing.contains("projects_create"))
+        #expect(organizing.contains("calendar_add"))
+        #expect(organizing.contains("todos_update"))
+        // Mail and meetings are for the Chat page, which passes them in.
+        #expect(!organizing.contains { $0.hasPrefix("mail_") || $0.hasPrefix("meetings_") })
+    }
+
+    @Test func aPickedOnlyChatPutsAnEventOnTheCalendar() async throws {
+        let store = try TestSupport.store()
+        let script = ScriptedProvider(replies: [
+            ScriptedProvider.call([
+                ToolCall(id: "1", name: "calendar_add", arguments: ["title": "Dentist", "date": "2025-11-04", "start": "15:00", "category": "personal"]),
+                ToolCall(id: "2", name: "calendar_add", arguments: ["title": "Gym", "date": "2025-11-04", "start": "07:00", "end": "08:30", "repeat_on": ["tue", "thu"]]),
+            ]),
+            ScriptedProvider.say("Added both."),
+        ])
+        let session = try DeskAssistant.makeSession(provider: script, store: store, library: try library(), access: .pickedOnly, approver: nil)
+        _ = try await session.send("dentist tuesday at 3, gym tue and thu 7 to 8:30")
+
+        let tuesday = store.occurrences(on: TestSupport.d(2025, 11, 4))
+        let dentist = try #require(tuesday.first { $0.title == "Dentist" })
+        #expect(dentist.startMinutes == 15 * 60)
+        #expect(dentist.endMinutes == 16 * 60)
+        #expect(dentist.category == .personal)
+        #expect(tuesday.contains { $0.title == "Gym" && $0.isRecurring && $0.endMinutes == 8 * 60 + 30 })
+        #expect(store.occurrences(on: TestSupport.d(2025, 11, 6)).map(\.title) == ["Gym"])
+        store.undoManager.undo()
+        #expect(store.occurrences(on: TestSupport.d(2025, 11, 4)).map(\.title) == ["Dentist"])
+    }
+
+    @Test func addingRefusesBadTimesAndDoublesAndTellsNothingElse() async throws {
+        let store = try TestSupport.store()
+        let day = TestSupport.d(2025, 11, 4)
+        store.createBlock(BlockDraft(title: "Secret", date: day, startMinutes: 900, endMinutes: 960))
+        let add = CalendarTools.add(store)
+        let good: JSONValue = ["title": "Call", "date": "2025-11-04", "start": "15:00", "end": "15:30"]
+        let answer = try await add.run(ToolArguments(good))
+        #expect(answer.text.hasPrefix("Added “Call”"))
+        #expect(!answer.text.contains("Secret"))
+        _ = try await add.run(ToolArguments(good))
+        #expect(store.occurrences(on: day).filter { $0.title == "Call" }.count == 1)
+        let bad: [JSONValue] = [
+            ["title": "x", "date": "2025-02-30", "start": "10:00"],
+            ["title": "x", "date": "tomorrow", "start": "10:00"],
+            ["title": "x", "date": "2025-11-04", "start": "3pm"],
+            ["title": "x", "date": "2025-11-04", "start": "23:00", "end": "01:00"],
+        ]
+        for arguments in bad {
+            await #expect(throws: ToolFailure.self) { try await add.run(ToolArguments(arguments)) }
+        }
+        #expect(store.occurrences(on: day).count == 2)
+    }
+
+    @Test func messagesSayWhatDayItIs() {
+        // 2025-11-01 08:26 in Toronto, the day before clocks change.
+        let line = CalendarTools.today(Date(timeIntervalSince1970: 1_762_000_000), calendar: TestSupport.calendar())
+        #expect(line.hasPrefix("(It is Saturday 2025-11-01, 08:26."))
+        #expect(line.contains("Tuesday 2025-11-04"))
+        #expect(line.contains("Saturday 2025-11-08"))
+    }
+
     @Test func chatRemembersAccessAndPicksSeparately() throws {
         let defaults = try #require(UserDefaults(suiteName: "desk-chat-\(UUID().uuidString)"))
         let chat = AssistantModel(store: nil, defaults: defaults, chatKey: "chat")

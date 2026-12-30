@@ -2,13 +2,14 @@ import SwiftUI
 import Observation
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case day, week, month, projects, inbox, meetings, chat
+    case day, week, month, board, projects, inbox, meetings, chat
     var id: String { rawValue }
     var label: String {
         switch self {
         case .day: "Day"
         case .week: "Week"
         case .month: "Month"
+        case .board: "To-dos"
         case .projects: "Projects"
         case .inbox: "Inbox"
         case .meetings: "Meetings"
@@ -20,6 +21,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .day: "sun.max"
         case .week: "calendar"
         case .month: "square.grid.3x3"
+        case .board: "checklist"
         case .projects: "folder"
         case .inbox: "tray"
         case .meetings: "waveform"
@@ -34,7 +36,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .day: "day"
         case .week: "week"
         case .month: "month"
-        case .projects, .inbox, .meetings, .chat: nil
+        case .board, .projects, .inbox, .meetings, .chat: nil
         }
     }
 }
@@ -94,6 +96,18 @@ final class AppState {
         if let key { selectedMessageKey = key }
         show(.inbox)
     }
+
+    /// The to-do open in the pop-up, and the list it lives on. Following a link out of it, or
+    /// going to another page, closes it.
+    var openTask: OpenTask?
+
+    struct OpenTask: Identifiable, Equatable {
+        let id: UUID
+        var source: TaskSource
+    }
+
+    /// Opens a to-do over whatever page is showing.
+    func showTask(_ id: UUID, in source: TaskSource) { openTask = OpenTask(id: id, source: source) }
 
     func showPartner(_ id: String?) {
         guard id != viewingPartnerID else { return }
@@ -200,7 +214,7 @@ final class AppState {
         case .day: select(calendar.adding(days: n, to: selectedDate))
         case .week: select(calendar.adding(weeks: n, to: selectedDate))
         case .month: select(calendar.adding(months: n, to: selectedDate))
-        case .projects, .inbox, .meetings, .chat: break
+        case .board, .projects, .inbox, .meetings, .chat: break
         }
     }
 
@@ -240,12 +254,14 @@ final class AppState {
         selectedOccurrenceID = nil
         showShortcutHelp = false
         renamingFolderID = nil
+        openTask = nil
     }
 
     /// Esc: close whatever is open, else deselect.
     func escape() {
         if showShortcutHelp { showShortcutHelp = false; return }
         if renamingFolderID != nil { renamingFolderID = nil; return }
+        if openTask != nil { openTask = nil; return }
         if editingOccurrenceID != nil { editingOccurrenceID = nil; editingIsNew = false; return }
         selectedOccurrenceID = nil
     }

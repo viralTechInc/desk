@@ -230,7 +230,14 @@ final class SharingService {
         document.pages = document.pages.map { page in
             var page = page
             page.habits = []
+            page.tasks = page.tasks.map(\.forPartner)
             return page
+        }
+        // Tasks travel as words and a tick; their notes and mail or meeting links stay here.
+        document.weeks = document.weeks.map { week in
+            var week = week
+            week.tasks = week.tasks.map(\.forPartner)
+            return week
         }
         let file = SharedDeskFile(installID: installID, name: displayName, updatedAt: Date(),
                                   document: document, events: eventsToShare())

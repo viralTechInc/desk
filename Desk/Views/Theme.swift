@@ -22,6 +22,34 @@ enum Theme {
     /// The pencil strokes themselves: graphite on light paper, chalk on dark.
     static let elapsedStroke = dynamic(light: 0x5E5850, dark: 0xECE8E1, lightAlpha: 0.30, darkAlpha: 0.13)
 
+    // MARK: Board columns and flags
+    private static let backlog = dynamic(light: 0x8A857C, dark: 0x9A958C)
+    private static let todo = dynamic(light: 0xCB5A37, dark: 0xE2734F)
+    private static let doing = dynamic(light: 0x4C7AC6, dark: 0x7FA3E0)
+    private static let followup = dynamic(light: 0xB08411, dark: 0xDDB440)
+    private static let waiting = dynamic(light: 0x8560C4, dark: 0xAB8AE6)
+    private static let done = dynamic(light: 0x468C61, dark: 0x6FB98C)
+    static let flagMedium = dynamic(light: 0xCC7A1E, dark: 0xE99A45)
+
+    static func color(_ stage: TaskStage) -> Color {
+        switch stage {
+        case .backlog: backlog
+        case .todo: todo
+        case .doing: doing
+        case .followup: followup
+        case .waiting: waiting
+        case .done: done
+        }
+    }
+
+    static func color(_ flag: TaskFlag) -> Color {
+        switch flag {
+        case .urgent, .high: danger
+        case .medium: flagMedium
+        case .low: done
+        }
+    }
+
     // MARK: Type
     static let dateHeading = Font.system(size: 31, weight: .regular, design: .serif)
     static let weekHeading = Font.system(size: 26, weight: .regular, design: .serif)
