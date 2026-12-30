@@ -1,8 +1,37 @@
 import SwiftUI
 
+/// The pop-up a to-do opens in, from any page. A sheet, so the window behind dims and gets no
+/// keys; Esc, the X or a click outside closes it.
+struct TaskSheet: View {
+    let open: AppState.OpenTask
+    @Environment(AppState.self) private var appState
+    @Environment(PlannerStore.self) private var store
+
+    var body: some View {
+        let lists = store.boardLists(today: appState.today)
+        // Sync or undo can move a to-do to another list, or remove it, while it's open.
+        let source = store.task(open.id, in: open.source) != nil ? open.source
+            : lists.first { $0.tasks.contains { $0.id == open.id } }?.source
+        Group {
+            if let source {
+                TaskDetail(id: open.id, source: source, lists: lists) { close() }
+            } else {
+                Color.clear.frame(height: 200).onAppear { close() }
+            }
+        }
+        .frame(width: 640)
+        .background(Theme.surface)
+    }
+
+    /// Only if this one is still the open one: another may have replaced it.
+    private func close() {
+        if appState.openTask?.id == open.id { appState.openTask = nil }
+    }
+}
+
 /// Everything about one to-do: its words, notes, column, list, due day, flag, the day or week
-/// it's planned for, and the email or meeting it came from. Beside the board, or in a popover
-/// from a task row. Edits are saved as they're made, like everywhere in Desk.
+/// it's planned for, and the email or meeting it came from. Edits are saved as they're made,
+/// like everywhere in Desk.
 struct TaskDetail: View {
     let id: UUID
     let source: TaskSource
@@ -15,7 +44,7 @@ struct TaskDetail: View {
     @State private var title = ""
     @State private var picking: Picking?
     @State private var missingLink: String?
-    @FocusState private var titleFocused: Bool
+    @State private var dismissal = SheetDismissal()
 
     private enum Picking: Identifiable { case due, plan; var id: Self { self } }
 
@@ -25,33 +54,43 @@ struct TaskDetail: View {
                 bar(task)
                 TextField("", text: $title, prompt: Text("To-do").foregroundStyle(Theme.inkFaint), axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 21, weight: .semibold))
                     .foregroundStyle(Theme.ink)
-                    .lineLimit(1...6)
-                    .focused($titleFocused)
-                    .onSubmit { titleFocused = false }
-                    .onExitCommand(perform: onClose)
+                    .lineLimit(1...4)
                     .accessibilityLabel("To-do")
                     .accessibilityIdentifier("task.title")
                     .padding(.top, 14)
-                    .padding(.bottom, 14)
-                fields(task)
-                Hairline().padding(.vertical, 14)
-                SectionLabel(text: "Notes").padding(.bottom, 4)
+                    .padding(.bottom, 12)
+                // The keyboard starts here: opening a to-do is mostly to write something down.
                 NotesEditor(text: Binding(get: { store.task(id, in: source)?.notes ?? "" },
                                           set: { text in store.updateTask(id, in: source) { $0.notes = text.isEmpty ? nil : text } }),
-                            hint: "Context, links, next steps…", focusToken: 0, accessibilityLabel: "Notes")
-                    .frame(maxWidth: .infinity, minHeight: 110, maxHeight: .infinity)
+                            hint: "Notes: context, links, next steps…", focusToken: 1, accessibilityLabel: "Notes", isRuled: false)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .frame(height: 210)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surfaceRaised))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                fields(task)
+                    .padding(.top, 16)
             }
-            .padding(16)
-            .onAppear { title = task.text }
+            .padding(.horizontal, 24)
+            .padding(.top, 18)
+            .padding(.bottom, 20)
+            .background(WindowReader { dismissal.attach(to: $0) })
+            .onAppear {
+                title = task.text
+                dismissal.onDismiss = { if picking != nil { picking = nil } else { onClose() } }
+            }
+            .onDisappear { dismissal.detach() }
             // Blank words are never saved: that would remove the to-do.
             .onChange(of: title) { _, new in
                 let text = new.replacingOccurrences(of: "\n", with: " ")
-                guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                guard !text.trimmingCharacters(in: .whitespaces).isEmpty, text != task.text else { return }
                 store.editTasks(in: source) { $0.setText(text, id: id) }
             }
-            .onChange(of: task.text) { _, new in if !titleFocused, new != title { title = new } }
+            .onChange(of: task.text) { _, new in
+                if new != title.replacingOccurrences(of: "\n", with: " ") { title = new }
+            }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("task.detail")
         }
@@ -102,15 +141,33 @@ struct TaskDetail: View {
 
     private func fields(_ task: TaskItem) -> some View {
         VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 16) {
             field("List") {
                 Menu {
-                    ListChoices(lists: lists, current: source) { store.moveTask(id, from: source, to: $0) }
+                    ListChoices(lists: lists, current: source, onSelect: move)
                     Divider()
                     Button("Open \(listTitle)", action: openList)
                 } label: { value(listTitle, symbol: listSymbol) }
                     .fieldMenu()
                     .accessibilityIdentifier("task.list")
             }
+            field("Planned for") {
+                Menu {
+                    PlanChoices(source: source, plan: task.plan) { plan(for: $0) }
+                    Divider()
+                    Button("Pick a Day…") { picking = .plan }
+                } label: { value(planTitle(task), symbol: "sun.max", isSet: plan(task) != nil) }
+                    .fieldMenu()
+                    .popover(isPresented: isPicking(.plan), arrowEdge: .bottom) {
+                        DayPicker(day: planDay(task)) { day in
+                            picking = nil
+                            plan(for: .day(day))
+                        }
+                    }
+                    .accessibilityIdentifier("task.plan")
+            }
+            }
+            HStack(spacing: 16) {
             field("Due") {
                 HStack(spacing: 2) {
                     Button { picking = .due } label: {
@@ -144,20 +201,6 @@ struct TaskDetail: View {
                 .fieldMenu()
                 .accessibilityIdentifier("task.flag")
             }
-            field("Planned for") {
-                Menu {
-                    PlanChoices(source: source, plan: task.plan) { store.planTask(id, in: source, for: $0) }
-                    Divider()
-                    Button("Pick a Day…") { picking = .plan }
-                } label: { value(planTitle(task), symbol: "sun.max", isSet: plan(task) != nil) }
-                    .fieldMenu()
-                    .popover(isPresented: isPicking(.plan), arrowEdge: .bottom) {
-                        DayPicker(day: planDay(task)) { day in
-                            picking = nil
-                            store.planTask(id, in: source, for: .day(day))
-                        }
-                    }
-                    .accessibilityIdentifier("task.plan")
             }
             if let link = task.mail {
                 field("From") {
@@ -194,7 +237,7 @@ struct TaskDetail: View {
             content()
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 27)
+        .frame(maxWidth: .infinity, minHeight: 27)
     }
 
     private func value(_ text: String, symbol: String, isSet: Bool = true, color: Color? = nil, iconColor: Color? = nil) -> some View {
@@ -262,6 +305,18 @@ struct TaskDetail: View {
 
     // MARK: Actions
 
+    /// The pop-up follows the to-do to its new list.
+    private func move(to target: TaskSource) {
+        store.moveTask(id, from: source, to: target)
+        follow(target)
+    }
+
+    private func plan(for plan: TaskPlan?) { follow(store.planTask(id, in: source, for: plan)) }
+
+    private func follow(_ target: TaskSource) {
+        if appState.openTask?.id == id, store.task(id, in: target) != nil { appState.openTask?.source = target }
+    }
+
     private func setStage(_ stage: TaskStage) {
         withAnimation(.easeOut(duration: 0.18)) {
             store.editTasks(in: source) { $0.setStage(stage, id: id, on: appState.today) }
@@ -296,6 +351,46 @@ struct TaskDetail: View {
             return
         }
         appState.showMeetings(selecting: link.id)
+    }
+}
+
+// MARK: - Closing
+
+/// Closes a sheet on Esc and on a click in the dimmed window behind it, which SwiftUI's sheets
+/// don't do. An open menu or popover has its own window and takes both first.
+@MainActor
+private final class SheetDismissal {
+    var onDismiss: () -> Void = {}
+    private weak var window: NSWindow?
+    private var monitor: Any?
+
+    func attach(to window: NSWindow) {
+        self.window = window
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
+            nonisolated(unsafe) let event = event
+            return MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
+        }
+    }
+
+    func detach() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    private func handle(_ event: NSEvent) -> Bool {
+        guard let window, let parent = window.sheetParent else { return false }
+        if event.type == .keyDown {
+            guard event.window === window, event.keyCode == 53 else { return false }
+            // Esc first ends an accent or input-method composition.
+            if let text = window.firstResponder as? NSTextView, text.hasMarkedText() { return false }
+            onDismiss()
+            return true
+        }
+        // The title bar still moves the window.
+        guard event.window === parent, parent.contentLayoutRect.contains(event.locationInWindow) else { return false }
+        onDismiss()
+        return true
     }
 }
 

@@ -97,13 +97,17 @@ final class AppState {
         show(.inbox)
     }
 
-    /// The to-do whose details are open beside the board.
-    var openTaskID: UUID?
+    /// The to-do open in the pop-up, and the list it lives on. Following a link out of it, or
+    /// going to another page, closes it.
+    var openTask: OpenTask?
 
-    func showTask(_ id: UUID) {
-        show(.board)
-        openTaskID = id
+    struct OpenTask: Identifiable, Equatable {
+        let id: UUID
+        var source: TaskSource
     }
+
+    /// Opens a to-do over whatever page is showing.
+    func showTask(_ id: UUID, in source: TaskSource) { openTask = OpenTask(id: id, source: source) }
 
     func showPartner(_ id: String?) {
         guard id != viewingPartnerID else { return }
@@ -250,14 +254,14 @@ final class AppState {
         selectedOccurrenceID = nil
         showShortcutHelp = false
         renamingFolderID = nil
-        openTaskID = nil
+        openTask = nil
     }
 
     /// Esc: close whatever is open, else deselect.
     func escape() {
         if showShortcutHelp { showShortcutHelp = false; return }
         if renamingFolderID != nil { renamingFolderID = nil; return }
-        if openTaskID != nil { openTaskID = nil; return }
+        if openTask != nil { openTask = nil; return }
         if editingOccurrenceID != nil { editingOccurrenceID = nil; editingIsNew = false; return }
         selectedOccurrenceID = nil
     }

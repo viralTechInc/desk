@@ -101,7 +101,7 @@ struct MessageDetail: View {
                     var task = TaskItem(text: message.displaySubject)
                     task.mail = TaskMailLink(account: message.account, id: message.key.id, subject: message.displaySubject)
                     store.addTask(task, to: .day(appState.today))
-                    appState.showTask(task.id)
+                    appState.showTask(task.id, in: .day(appState.today))
                 } label: { Label("Make a To-do", systemImage: "checklist") }
                     .buttonStyle(QuietButtonStyle())
                     .help("Add this email to today's to-dos and open it")

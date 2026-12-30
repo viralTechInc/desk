@@ -235,9 +235,10 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   the same tasks the other pages show, so a change on either side shows on both. Drag a card
   between columns, or tick it to finish it. Press + on a column to add; the line under the field
   says which list it goes to.
-  **Click a card to open it**: notes, a due day (red once it's past), a flag, its project or list,
+  **Click a card to open it** in a pop-up: notes, a due day (red once it's past), a flag, its project or list,
   the day or week it's planned for, and the email or meeting it came from. On the Day and Projects
-  pages, the … on a row opens the same details.
+  pages, the … on a row opens the same pop-up. Everything saves as you type; Esc or a click
+  outside closes it.
   The header filters by project or folder, by date, sorts, and hides columns; it remembers all
   but the search. *Done* shows the last 7 days until you ask for older.
 - **Planned for a day or a week**: a project's task can be planned without leaving its project.

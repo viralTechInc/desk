@@ -232,14 +232,18 @@ struct NotesEditor: View {
     let hint: String
     let focusToken: Int
     let accessibilityLabel: String
+    /// Rules on the empty page, like a notebook.
+    var isRuled = true
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                RuledPaper()
-                    .padding(.top, 2)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if isRuled {
+                    RuledPaper()
+                        .padding(.top, 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 Text(hint)
                     .font(Theme.body)
                     .foregroundStyle(Theme.inkFaint)

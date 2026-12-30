@@ -134,9 +134,10 @@ enum DebugHooks {
                         """)]))
                 }
             case "openTask":
-                // Opens the board on the to-do with these words.
+                // Opens the to-do with these words, over the current page.
                 let lists = model.store.boardLists(today: state.today)
-                if let text = info["value"], let task = lists.flatMap(\.tasks).first(where: { $0.text == text }) { state.showTask(task.id) }
+                if let text = info["value"], let list = lists.first(where: { $0.tasks.contains { $0.text == text } }),
+                   let task = list.tasks.first(where: { $0.text == text }) { state.showTask(task.id, in: list.source) }
             case "previewDictation": model.voice.debugPreviewDictation(info["value"] ?? "Can you draft a reply to Marc saying the proposal works for us")
             case "previewVoiceSettings":
                 let host = NSHostingController(rootView: VoiceSettingsView()
@@ -275,6 +276,21 @@ enum DebugHooks {
     }
 
     /// Renders every visible window of the app (main window, popovers, sheets) to PNG files.
+    /// Adds a sheet where it sits on its window. The dimming is macOS's, so it's only close here.
+    private static func draw(_ sheet: NSWindow, over window: NSWindow, into rep: NSBitmapImageRep) {
+        guard let view = sheet.contentView, let shot = view.bitmapImageRepForCachingDisplay(in: view.bounds),
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+        view.cacheDisplay(in: view.bounds, to: shot)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        NSColor.black.withAlphaComponent(0.3).setFill()
+        NSRect(origin: .zero, size: rep.size).fill(using: .sourceOver)
+        let frame = sheet.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+        NSBezierPath(roundedRect: frame, xRadius: 14, yRadius: 14).addClip()
+        shot.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
     private static func capture(to path: String) {
         let base = (path as NSString).deletingPathExtension
         var index = 0
@@ -282,6 +298,7 @@ enum DebugHooks {
             guard let view = window.contentView, view.bounds.width > 10 else { continue }
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
             view.cacheDisplay(in: view.bounds, to: rep)
+            if let sheet = window.attachedSheet { draw(sheet, over: window, into: rep) }
             guard let data = rep.representation(using: .png, properties: [:]) else { continue }
             let file = index == 0 ? "\(base).png" : "\(base)-\(index).png"
             do { try data.write(to: URL(fileURLWithPath: file)) } catch { DebugTrace.log("capture failed \(error)") }

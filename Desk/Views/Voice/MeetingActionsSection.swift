@@ -40,12 +40,12 @@ struct MeetingActionsSection: View {
             ForEach(added) { card in
                 HStack(spacing: 9) {
                     StageIcon(stage: card.task.stage, size: 12)
-                    Button { appState.showTask(card.id) } label: {
+                    Button { appState.showTask(card.id, in: card.source) } label: {
                         Text(card.task.text).font(.system(size: 13.5)).foregroundStyle(Theme.ink).lineLimit(1)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Open on the board")
+                    .help("Open this to-do")
                     Spacer(minLength: 8)
                     Text(card.listTitle).font(Theme.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                 }

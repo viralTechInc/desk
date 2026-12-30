@@ -129,8 +129,8 @@ private struct TaskRow: View {
     let onDeleteEmpty: () -> Bool
     let onRemove: () -> Void
 
+    @Environment(AppState.self) private var appState
     @State private var hovering = false
-    @State private var showsDetail = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -160,7 +160,7 @@ private struct TaskRow: View {
             }
 
             if let source, !task.isBlankText {
-                Button { showsDetail = true } label: {
+                Button { appState.showTask(task.id, in: source) } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.inkFaint)
@@ -168,11 +168,10 @@ private struct TaskRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .opacity(hovering || showsDetail ? 1 : 0)
+                .opacity(hovering ? 1 : 0)
                 .help("Notes, due day and more")
                 .accessibilityLabel("Details")
                 .accessibilityIdentifier("\(identifier).details")
-                .taskDetailPopover(isPresented: $showsDetail, id: task.id, source: source)
             }
 
             Button(action: onRemove) {
@@ -203,9 +202,9 @@ private struct TaskRow: View {
 struct PlannedTaskRow: View {
     let card: BoardCard
     let day: LocalDate
+    @Environment(AppState.self) private var appState
     @Environment(PlannerStore.self) private var store
     @State private var hovering = false
-    @State private var showsDetail = false
 
     var body: some View {
         let task = card.task
@@ -218,7 +217,7 @@ struct PlannedTaskRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(task.isDone ? "Done" : "Not done")
                 .accessibilityIdentifier("planned.check.\(task.text)")
-            Button { showsDetail = true } label: {
+            Button { appState.showTask(task.id, in: card.source) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(task.text)
                         .font(Theme.body)
@@ -242,33 +241,10 @@ struct PlannedTaskRow: View {
             .help("From \(card.listTitle). Click for details.")
             .accessibilityLabel("\(task.text), from \(card.listTitle)")
             .accessibilityIdentifier("planned.\(task.text)")
-            .taskDetailPopover(isPresented: $showsDetail, id: task.id, source: card.source)
         }
         .padding(.vertical, 5)
         .onHover { hovering = $0 }
         .overlay(alignment: .bottom) { Hairline(color: Theme.ruledLine).padding(.leading, 28) }
-    }
-}
-
-extension View {
-    /// A task's details in a popover, for rows on the Day and Projects pages.
-    func taskDetailPopover(isPresented: Binding<Bool>, id: UUID, source: TaskSource) -> some View {
-        modifier(TaskDetailPopover(isPresented: isPresented, id: id, source: source))
-    }
-}
-
-private struct TaskDetailPopover: ViewModifier {
-    @Binding var isPresented: Bool
-    let id: UUID
-    let source: TaskSource
-    @Environment(AppState.self) private var appState
-    @Environment(PlannerStore.self) private var store
-
-    func body(content: Content) -> some View {
-        content.popover(isPresented: $isPresented, arrowEdge: .trailing) {
-            TaskDetail(id: id, source: source, lists: store.boardLists(today: appState.today)) { isPresented = false }
-                .frame(width: 340, height: 440)
-        }
     }
 }
 

@@ -131,6 +131,7 @@ final class DeskUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 3))
         app.buttons["board.todo.new"].firstMatch.click()   // stop adding
 
+        let heading = app.staticTexts["boardHeading"].frame
         let doing = app.buttons["board.doing.new"].firstMatch.frame
         let done = app.staticTexts["board.done.count"].firstMatch.frame
         card.click(forDuration: 0.4, thenDragTo: app.staticTexts["board.doing.count"].firstMatch)
@@ -146,8 +147,29 @@ final class DeskUITests: XCTestCase {
         app.typeText("Drag me twice")
         let renamed = app.descendants(matching: .any).matching(identifier: "board.card.Drag me twice").firstMatch
         XCTAssertTrue(renamed.waitForExistence(timeout: 3), "the card should follow the title")
-        app.buttons["task.close"].firstMatch.click()
-        XCTAssertTrue(waitUntil(timeout: 3) { !title.exists })
+        let notes = app.sheets.textViews.firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 3))
+        notes.click()
+        app.typeText("td first line")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 5) { !title.exists }, "Esc should close the pop-up")
+        XCTAssertTrue(app.staticTexts["boardHeading"].exists, "typing in the pop-up must not switch pages")
+
+        // Reopened, the notes are there and the keyboard is in them. Esc closes an open picker
+        // first; a click outside closes the pop-up.
+        renamed.click()
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        XCTAssertTrue((notes.value as? String)?.contains("td first line") == true, "notes typed right before closing are kept")
+        app.buttons["task.due"].firstMatch.click()
+        let picker = app.popovers.firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(waitUntil(timeout: 3) { !picker.exists })
+        XCTAssertTrue(title.exists, "Esc in the date picker closes only the picker")
+        // The page behind a sheet is hidden from the test, so click where its heading was.
+        title.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: heading.midX - title.frame.minX, dy: heading.midY - title.frame.minY)).click()
+        XCTAssertTrue(waitUntil(timeout: 5) { !title.exists }, "a click outside should close the pop-up")
 
         app.buttons["board.check.Drag me twice"].firstMatch.click()
         XCTAssertTrue(waitUntil(timeout: 5) { renamed.frame.minX >= done.minX - 60 }, "ticking a card should move it to Done")

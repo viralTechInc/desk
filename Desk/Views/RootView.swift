@@ -53,6 +53,7 @@ struct RootView: View {
         .preferredColorScheme(settings.appearance.colorScheme)
         .sheet(isPresented: $appState.showShortcutHelp) { ShortcutHelpView() }
         .sheet(isPresented: $appState.showWeeklyReview) { WeeklyReviewView() }
+        .sheet(item: $appState.openTask) { TaskSheet(open: $0) }
         .sheet(item: Binding(get: { voice.meetingPlan }, set: { voice.meetingPlan = $0 })) { plan in
             MeetingSetupSheet(plan: plan)
         }

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// To-dos: every project's tasks, today's and this week's on one Kanban board. Cards are the
 /// same tasks the other pages show; ticking, changing or moving one here changes it there.
-/// Clicking a card opens its details beside the board. Like Projects, the board is always
+/// Clicking a card opens its details in a pop-up. Like Projects, the board is always
 /// mine: a partner's desk never shows on it.
 struct BoardView: View {
     @Environment(AppState.self) private var appState
@@ -24,7 +24,6 @@ struct BoardView: View {
     static let doneDays = 7
     private static let columnGap: CGFloat = 12
     private static let columnWidths: ClosedRange<CGFloat> = 180...340
-    static let panelWidth: CGFloat = 340
 
     var body: some View {
         let lists = store.boardLists(today: appState.today)
@@ -41,51 +40,28 @@ struct BoardView: View {
         VStack(alignment: .leading, spacing: 0) {
             header(open: board.openCount, scope: scope, lists: lists, isFiltered: isFiltered)
 
-            HStack(spacing: 0) {
-                GeometryReader { geo in
-                    let count = CGFloat(max(stages.count, 1))
-                    let room = geo.size.width - Theme.margin * 2 - Self.columnGap * (count - 1)
-                    let width = min(max(room / count, Self.columnWidths.lowerBound), Self.columnWidths.upperBound)
-                    ScrollViewReader { proxy in
-                        ScrollView(.horizontal) {
-                            HStack(alignment: .top, spacing: Self.columnGap) {
-                                ForEach(stages) { stage in
-                                    BoardColumn(stage: stage, cards: board.cards(in: stage), lists: lists,
-                                                targets: targets, target: target, dates: dates, isFiltered: isFiltered,
-                                                olderDone: stage == .done ? board.olderDoneCount : 0,
-                                                showsAllDone: $showsAllDone,
-                                                onTarget: { chosenTarget = $0 })
-                                        .frame(width: width)
-                                        .id(stage)
-                                }
-                            }
-                            .padding(.horizontal, Theme.margin)
-                            .frame(height: geo.size.height)
-                        }
-                        .scrollDisabled(width > Self.columnWidths.lowerBound)
-                        .scrollIndicators(.automatic)
-                        // The panel narrows the board: keep the opened card in sight.
-                        .onChange(of: appState.openTaskID) { _, id in
-                            guard let id, let stage = stages.first(where: { board.cards(in: $0).contains { $0.id == id } }) else { return }
-                            Task { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(stage) } }
+            GeometryReader { geo in
+                let count = CGFloat(max(stages.count, 1))
+                let room = geo.size.width - Theme.margin * 2 - Self.columnGap * (count - 1)
+                let width = min(max(room / count, Self.columnWidths.lowerBound), Self.columnWidths.upperBound)
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: Self.columnGap) {
+                        ForEach(stages) { stage in
+                            BoardColumn(stage: stage, cards: board.cards(in: stage), lists: lists,
+                                        targets: targets, target: target, dates: dates, isFiltered: isFiltered,
+                                        olderDone: stage == .done ? board.olderDoneCount : 0,
+                                        showsAllDone: $showsAllDone,
+                                        onTarget: { chosenTarget = $0 })
+                                .frame(width: width)
                         }
                     }
+                    .padding(.horizontal, Theme.margin)
+                    .frame(height: geo.size.height)
                 }
-
-                if let id = appState.openTaskID, let list = lists.first(where: { $0.tasks.contains { $0.id == id } }) {
-                    TaskDetail(id: id, source: list.source, lists: lists) { appState.openTaskID = nil }
-                        .id(id)
-                        .frame(width: Self.panelWidth)
-                        .background(Theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairlineStrong, lineWidth: 1))
-                        .padding(.leading, 14)
-                        .padding(.trailing, Theme.margin)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+                .scrollDisabled(width > Self.columnWidths.lowerBound)
+                .scrollIndicators(.automatic)
             }
             .padding(.bottom, Theme.pageBottom)
-            .animation(.easeOut(duration: 0.18), value: appState.openTaskID == nil)
         }
         .id(store.pageGeneration)
     }
@@ -570,7 +546,7 @@ private struct CardView: View {
     @State private var hovering = false
 
     private var task: TaskItem { card.task }
-    private var isOpen: Bool { appState.openTaskID == card.id }
+    private var isOpen: Bool { appState.openTask?.id == card.id }
 
     var body: some View {
         let tint = Theme.color(task.stage)
@@ -612,15 +588,17 @@ private struct CardView: View {
         .overlay(shape.strokeBorder(isOpen ? tint : tint.opacity(hovering ? 0.5 : 0.28), lineWidth: isOpen ? 1.5 : 1))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { appState.openTaskID = isOpen ? nil : card.id }
+        .onTapGesture(perform: open)
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Open") { appState.openTaskID = card.id }
+        .accessibilityAction(named: "Open", open)
         .contextMenu { menu }
         .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
+    private func open() { appState.showTask(card.id, in: card.source) }
+
     @ViewBuilder private var menu: some View {
-        Button("Open") { appState.openTaskID = card.id }
+        Button("Open", action: open)
         Divider()
         Menu("Column") {
             ForEach(TaskStage.allCases) { stage in

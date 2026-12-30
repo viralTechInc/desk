@@ -190,6 +190,23 @@ struct TaskDetailsTests {
         #expect(store.planTask(task.id, in: .week(calendar.startOfWeek(containing: today)), for: nil) == .week(calendar.startOfWeek(containing: today)))
     }
 
+    @Test func theOpenTaskClosesOnEscAndOnLeavingThePage() {
+        let state = AppState(calendar: calendar, now: now)
+        let id = UUID()
+        let leaving: [() -> Void] = [{ state.escape() }, { state.show(.meetings) }, { state.showProjects(selecting: UUID()) },
+                                     { state.showInbox() }, { state.showDay(self.today) }]
+        for leave in leaving {
+            state.showTask(id, in: .day(today))
+            #expect(state.openTask?.id == id)
+            leave()
+            #expect(state.openTask == nil)
+        }
+        // Opening one stays on the page it was opened from.
+        state.show(.meetings)
+        state.showTask(id, in: .day(today))
+        #expect(state.viewMode == .meetings)
+    }
+
     @Test func nearDaysReadShort() {
         let eve = TestSupport.d(2026, 12, 30)
         #expect(calendar.nearDayString(eve, today: eve) == "Today")
