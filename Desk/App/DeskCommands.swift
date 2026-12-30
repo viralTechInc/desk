@@ -83,6 +83,8 @@ struct DeskCommands: Commands {
                 .keyboardShortcut("5", modifiers: .command)
             Button("Chat") { model.appState.show(.chat) }
                 .keyboardShortcut("6", modifiers: .command)
+            Button("To-dos") { model.appState.show(.board) }
+                .keyboardShortcut("7", modifiers: .command)
         }
         CommandMenu("Mail") {
             Button("Check for New Mail") { model.mail.syncAllSoon() }

@@ -10,6 +10,9 @@ struct TaskItem: Codable, Hashable, Identifiable, Sendable {
     /// Day (`LocalDate.key`) whose page the task was checked off on. A finished week task
     /// shows only on that day; absent on tasks finished before this existed (see `isVisible`).
     var doneOn: Int?
+    /// Started but not finished: the To-dos board's Doing column (see `stage`). Absent otherwise,
+    /// so tasks that never use it are stored as they always were.
+    var isDoing: Bool?
 
     init(id: UUID = UUID(), text: String, isDone: Bool = false, doneAt: Date? = nil, doneOn: Int? = nil) {
         self.id = id
@@ -87,6 +90,7 @@ extension Array where Element == TaskItem {
         self[i].isDone.toggle()
         self[i].doneAt = self[i].isDone ? now : nil
         self[i].doneOn = self[i].isDone ? day?.key : nil
+        self[i].isDoing = nil
     }
 
     mutating func remove(id: UUID) {

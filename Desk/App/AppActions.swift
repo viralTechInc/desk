@@ -173,7 +173,7 @@ final class AppActions {
         }
         draft.startMinutes = start
         draft.endMinutes = start + duration
-        if appState.viewMode == .projects { appState.showDay(draft.date) }
+        if appState.viewMode == .projects || appState.viewMode == .board { appState.showDay(draft.date) }
         if let occ = store.createBlock(draft, undoName: "Paste Block") {
             appState.selectedOccurrenceID = occ.id
         }

@@ -168,6 +168,7 @@ enum EditTools {
     private static func check(_ task: inout TaskItem, _ done: Bool, in home: TaskHome, _ s: Session) {
         task.isDone = done
         task.doneAt = done ? s.now : nil
+        task.isDoing = nil
         // A finished task stays on the day it was finished.
         if case .day(let date) = home { task.doneOn = done ? date.key : nil } else { task.doneOn = done ? s.today.key : nil }
     }

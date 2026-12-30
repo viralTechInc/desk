@@ -25,6 +25,9 @@ struct RootView: View {
                 } else if appState.viewMode == .meetings {
                     // Transcripts are mine too; they never travel to a partner.
                     MeetingsPage()
+                } else if appState.viewMode == .board {
+                    // The board gathers my lists, projects included; never a partner's.
+                    BoardView()
                 } else if appState.viewMode == .projects {
                     // Projects are always mine; they never travel to a partner.
                     ProjectsView()
@@ -38,7 +41,7 @@ struct RootView: View {
                     case .day: DayView()
                     case .week: WeekView()
                     case .month: MonthView()
-                    case .projects, .inbox, .meetings, .chat: EmptyView()
+                    case .board, .projects, .inbox, .meetings, .chat: EmptyView()
                     }
                 }
             }

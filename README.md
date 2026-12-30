@@ -15,6 +15,8 @@ organize life; a daily notebook to organize the mind.
   SCHEDULE side by side. The whole day (06:00–22:00 by default) fits on screen without scrolling.
 - **Week** — seven columns of colour-coded time blocks, weekly routines, optional intentions.
 - **Month** — every day's calendar events and blocks at a glance; click a day's number to open it.
+- **To-dos** — one Kanban board (To do, Doing, Done) with the tasks of every project, today and
+  this week; filter it to a folder, a project or a search.
 - **Projects** — a page per thing you're working on: a title, a task list and freeform notes,
   kept in folders you create. No dates, no sharing; just a place to think about one thing.
 - **Inbox** — the unread mail from every Gmail account you connect, in one list. Read it in
@@ -179,6 +181,7 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
 | J / K | Previous / next day (or week / month in those views) |
 | D / W / M | Day / Week / Month (Month is also ⇧⌘M) |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | Day / Week / Projects / Inbox / Meetings (also in the sidebar; ⌃⌘S hides it) |
+| ⌘7 | To-dos: every list on one board |
 | ⇧⌘N / ⌥⌘N | New project / new folder |
 | ⌘C / ⌘V / ⌘X | Copy / paste / cut the selected block (text fields keep the usual meaning) |
 | ⇧⌘R | Weekly review |
@@ -227,6 +230,14 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   week's page. Early in a week the review looks back at the previous week; later it looks at
   the current one, and a link in the header switches.
   The Day page gives the notebook about two thirds of the width; the schedule takes the rest.
+- **To-dos (⌘7)**: every project's tasks, today's list and this week's as cards in *To do*,
+  *Doing* and *Done*. The cards are the same tasks the other pages show, so a change on either
+  side shows on both. Drag a card between columns, or hover for the arrow; tick it to finish it;
+  double-click to reword it; right-click to move it to another list, open that list or delete it.
+  The filter shows everything, today, this week, a folder or one project, and is remembered; the
+  search matches the task or its project. New to-dos go to the list named under the field. *Done*
+  shows the last 7 days until you ask for older. "Doing" syncs to the iPhone but only shows on
+  the Mac's board.
 - **Projects (⌘3)**: the sidebar lists top-level projects, then each folder with its projects.
   A project page has a title, a task list (same editor as the brain dump, including Find Tasks
   on Macs with Apple Intelligence) and notes. Right-click a project to move it to a folder or
@@ -622,6 +633,7 @@ Desk/
                screenshots), MIMEParser + HTMLSanitizer, MailCache (SQLite + FTS5, Mail.sqlite),
                MailStore (accounts, sync, polling, filing; what the views observe)
   Views/       RootView + toolbar, Day (DayView, NotebookPanel, PlainTextView), Week,
+               Board (BoardView: the To-dos Kanban; its rules are in Domain/TaskBoard),
                Projects (ProjectsView: sidebar of folders + project page),
                Inbox (InboxView: unread list + MessageReader with a locked-down WKWebView;
                FiledMailSection on project pages),

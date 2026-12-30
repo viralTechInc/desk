@@ -226,6 +226,7 @@ extension Session {
 
     func json(_ task: TaskItem) -> JSON {
         var j: JSON = ["id": task.id.uuidString, "text": task.text, "done": task.isDone]
+        if task.stage == .doing { j["in_progress"] = true }
         if let at = task.doneAt { j["done_at"] = stamp(at) }
         return j
     }
