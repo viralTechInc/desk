@@ -11,6 +11,7 @@ final class DeskUITests: XCTestCase {
         // A throwaway store inside the app's sandbox container, unique per test.
         app.launchEnvironment["DESK_SCRATCH_STORE"] = "uitest-\(UUID().uuidString)"
         app.launchEnvironment["DESK_WINDOW_SIZE"] = "1440x900"
+        app.launchEnvironment["DESK_NO_KEYCHAIN"] = "1"
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
     }
