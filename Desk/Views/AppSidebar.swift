@@ -72,7 +72,9 @@ struct AppSidebar: View {
                 Text(mode.label)
                     .font(.system(size: 13.5, weight: on ? .semibold : .regular))
                     .foregroundStyle(on ? Theme.ink : Theme.ink.opacity(0.85))
-                Spacer(minLength: 4)
+                    .lineLimit(1)
+                // The row's own spacing is gap enough; “Suggestions” with a count just fits.
+                Spacer(minLength: 0)
                 if recording {
                     Circle().fill(Theme.danger).frame(width: 7, height: 7)
                         .accessibilityLabel("Recording")

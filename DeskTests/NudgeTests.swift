@@ -10,7 +10,8 @@ struct NudgeTests {
     let today = TestSupport.d(2026, 11, 3) // a Tuesday
     var tomorrow: LocalDate { cal.adding(days: 1, to: today) }
 
-    @MainActor final class Clock { var now: Date; init(_ now: Date) { self.now = now } }
+    /// Only ever moved from the main actor; the store wants a closure that could run anywhere.
+    final class Clock: @unchecked Sendable { var now: Date; init(_ now: Date) { self.now = now } }
 
     @MainActor final class FakeMail: MailReading {
         var items: [MailItem] = []

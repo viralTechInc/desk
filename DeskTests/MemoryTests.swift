@@ -182,7 +182,9 @@ struct MemoryChatTests {
     @Test func onlyWhatFitsGoesAndOnlyWhenTurnedOn() async throws {
         let library = try tempLibrary()
         let memory = MemoryStore(root: library.root)
-        let anne = try memory.add("Sister is Anne.", subject: "People", source: MemorySource(.person)).fact
+        // A whole second: the file's format can round the last bit of a finer one, and `anne` is compared with what it says.
+        let anne = try memory.add("Sister is Anne.", subject: "People", source: MemorySource(.person),
+                                  now: Date(timeIntervalSince1970: 1_800_000_000)).fact
         try memory.add("Charges by project.", subject: "Work", source: MemorySource(.person))
         let chat = try chat(library)
         #expect(!chat.usesMemory)
