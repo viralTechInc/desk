@@ -83,7 +83,7 @@ struct GeneralSettingsView: View {
                     Button("Export Backup…") { actions.exportBackup() }
                     Button("Import Backup…") { actions.importBackup() }
                 }
-                Text("Desk stores everything on this Mac. The only network use is the Gmail accounts you connect under Accounts, the models you add in Chat, the weekly review's check step when Claude is chosen in the AI tab, and the screen recap if you pick a cloud model for it. A JSON backup contains all notes, blocks, routines, projects and reviews (mail stays in its own cache, Mail.sqlite).")
+                Text("Desk stores everything on this Mac. The only network use is the Gmail accounts you connect under Accounts, the models you add in Chat, the weekly review's check step when Claude is chosen in the AI tab, and the screen recap and Suggestions if you pick a cloud model for them. A JSON backup contains all notes, blocks, routines, projects and reviews (mail stays in its own cache, Mail.sqlite).")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

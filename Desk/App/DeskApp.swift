@@ -17,7 +17,9 @@ final class AppModel {
     let voice: VoiceController
     let assistant: AssistantModel
     let screen: ScreenRecorder
-    private let recapNotifier: RecapNotifier?
+    /// The assistant that checks by itself and asks Yes or No.
+    let nudges: NudgeCenter
+    private let notifier: DeskNotifier?
     /// The Chat page's conversation: its own access and picked items, the same models.
     let chat: AssistantModel
     /// What Desk knows about its owner, for the Memory page.
@@ -104,10 +106,9 @@ final class AppModel {
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("screen-\(UUID().uuidString)", isDirectory: true)
         self.screen = ScreenRecorder(root: recapHome.appendingPathComponent("Screen Recap", isDirectory: true), defaults: recapDefaults,
                                      isAvailable: isRealPlanner, calendar: { [appState] in appState.calendar })
-        self.recapNotifier = isRealPlanner ? RecapNotifier(onOpen: { [appState] in
-            appState.goToToday()
-            appState.show(.recap)
-        }) : nil
+        self.nudges = NudgeCenter(desk: NudgeDesk(store: store), root: recapHome.appendingPathComponent("Suggestions", isDirectory: true),
+                                  defaults: recapDefaults, isAvailable: isRealPlanner)
+        self.notifier = isRealPlanner ? DeskNotifier() : nil
         self.startupError = startupError
         // The meeting copilot talks to the model chosen on the Chat page.
         voice.copilotProvider = { [chat] in
@@ -119,8 +120,12 @@ final class AppModel {
             return chat.providers
         }
         screen.makeProvider = { [chat] in chat.makeProvider($0) }
-        screen.announce = { [recapNotifier] in recapNotifier?.post($0) }
-        if isRealPlanner { screen.start() }
+        screen.announce = { [notifier] in notifier?.post($0) }
+        connectNudges(library: library)
+        if isRealPlanner {
+            screen.start()
+            nudges.start()
+        }
         // Every meeting has a page in Projects › Meetings, older recordings included.
         if startupError == nil { store.fileUnfiledMeetings() }
         // Filings into projects that were deleted are dropped on the next mail sync.
@@ -143,6 +148,35 @@ final class AppModel {
         #if DEBUG
         DebugHooks.install(model: self)
         #endif
+    }
+
+    /// What the background check reads and can do, and how its questions reach the person.
+    private func connectNudges(library: LibraryWorkspace) {
+        let desk = nudges.desk
+        desk.events = { [calendarService, appState] in calendarService.events(in: $0, calendar: appState.calendar) }
+        desk.mail = mail
+        desk.refreshMail = { [mail] in await mail.syncAll() }
+        desk.facts = { (try? MemoryStore(root: library.root).facts()) ?? [] }
+        desk.screenDay = { [screen] in screen.day($0) }
+        desk.markIdea = { [screen] in screen.markAdded($0.id, on: $0.date) }
+        nudges.providers = screen.providers
+        nudges.makeProvider = screen.makeProvider
+        nudges.recapMayGoTo = { [screen] in screen.mayGoTo($0) }
+        nudges.askToNotify = { [notifier] in notifier?.askPermission() }
+        nudges.announce = { [notifier, weak nudges] nudge in
+            guard let nudges else { return }
+            notifier?.post(nudge, question: nudges.question(nudge))
+        }
+        nudges.withdraw = { [notifier] in notifier?.withdraw($0) }
+        func bring(_ mode: ViewMode) -> () -> Void {
+            { [appState] in
+                appState.goToToday()
+                appState.show(mode)
+            }
+        }
+        notifier?.openRecap = bring(.recap)
+        notifier?.openNudges = bring(.nudges)
+        notifier?.answer = { [weak nudges] in nudges?.answer($0, yes: $1) }
     }
 
     /// Gmail through the owner's OAuth client, tokens in the Keychain, cache beside the planner.
@@ -226,6 +260,7 @@ struct DeskApp: App {
                 .environment(model.chat)
                 .environment(model.memory)
                 .environment(model.screen)
+                .environment(model.nudges)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear {
                     if let err = model.startupError {
@@ -259,6 +294,7 @@ struct DeskApp: App {
                 .environment(model.voice)
                 .environment(model.chat)
                 .environment(model.screen)
+                .environment(model.nudges)
         }
 
         MenuBarExtra {
@@ -268,6 +304,7 @@ struct DeskApp: App {
                 .environment(model.store)
                 .environment(model.calendarService)
                 .environment(model.screen)
+                .environment(model.nudges)
         } label: {
             MenuBarLabel()
                 .environment(model.feed)

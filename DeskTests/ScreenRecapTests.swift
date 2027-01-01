@@ -325,7 +325,7 @@ struct ScreenRecapTests {
     @Test func theNotificationSaysNothingAboutWhatWasOnScreen() {
         var day = ScreenDay(date: date, spans: [span("Xcode", "Secret plan", from: 540, to: 600)])
         day.recap = DayRecap(summary: "Secret", ideas: [AutomationIdea(title: "Secret", why: "", how: "")], writtenAt: at(1080), model: "m", isLocal: true, covered: 3600)
-        let body = RecapNotifier.body(day)
+        let body = DeskNotifier.recapBody(day)
         #expect(body == "1 hr at the Mac, and 1 thing that could be automated.")
     }
 

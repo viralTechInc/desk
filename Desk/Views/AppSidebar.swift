@@ -13,6 +13,7 @@ import SwiftUI
 ///     Memory
 ///     Chat
 ///     Screen recap
+///     Suggestions
 ///
 /// Hidden and shown with ⌃⌘S (View ▸ Hide Sidebar); the choice is remembered.
 struct AppSidebar: View {
@@ -28,6 +29,7 @@ struct AppSidebar: View {
     @Environment(PlannerStore.self) private var store
     @Environment(VoiceController.self) private var voice
     @Environment(ScreenRecorder.self) private var screen
+    @Environment(NudgeCenter.self) private var nudges
 
     var body: some View {
         let _ = store.revision
@@ -46,6 +48,7 @@ struct AppSidebar: View {
             item(.memory)
             item(.chat)
             item(.recap, recording: screen.status == .recording)
+            item(.nudges, badge: nudges.current == nil ? nil : "\(nudges.waiting.count)")
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
@@ -69,7 +72,9 @@ struct AppSidebar: View {
                 Text(mode.label)
                     .font(.system(size: 13.5, weight: on ? .semibold : .regular))
                     .foregroundStyle(on ? Theme.ink : Theme.ink.opacity(0.85))
-                Spacer(minLength: 4)
+                    .lineLimit(1)
+                // The row's own spacing is gap enough; “Suggestions” with a count just fits.
+                Spacer(minLength: 0)
                 if recording {
                     Circle().fill(Theme.danger).frame(width: 7, height: 7)
                         .accessibilityLabel("Recording")
@@ -107,6 +112,7 @@ struct AppSidebar: View {
         case .memory: "What Desk knows about you (⌘8)"
         case .chat: "Chat with a model about what you pick (⌘6)"
         case .recap: "Where the day on your Mac went (⌘9)"
+        case .nudges: "What Desk thinks you may have missed (⌘0)"
         }
     }
 }

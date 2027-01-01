@@ -89,6 +89,8 @@ struct DeskCommands: Commands {
                 .keyboardShortcut("8", modifiers: .command)
             Button("Screen Recap") { model.appState.show(.recap) }
                 .keyboardShortcut("9", modifiers: .command)
+            Button("Suggestions") { model.appState.show(.nudges) }
+                .keyboardShortcut("0", modifiers: .command)
         }
         CommandMenu("Mail") {
             Button("Check for New Mail") { model.mail.syncAllSoon() }
