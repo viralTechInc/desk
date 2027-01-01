@@ -12,6 +12,7 @@ import SwiftUI
 ///     Meetings
 ///     Memory
 ///     Chat
+///     Screen recap
 ///
 /// Hidden and shown with ⌃⌘S (View ▸ Hide Sidebar); the choice is remembered.
 struct AppSidebar: View {
@@ -26,6 +27,7 @@ struct AppSidebar: View {
     @Environment(MailStore.self) private var mail
     @Environment(PlannerStore.self) private var store
     @Environment(VoiceController.self) private var voice
+    @Environment(ScreenRecorder.self) private var screen
 
     var body: some View {
         let _ = store.revision
@@ -43,6 +45,7 @@ struct AppSidebar: View {
             item(.meetings, recording: voice.isRecordingMeeting)
             item(.memory)
             item(.chat)
+            item(.recap, recording: screen.status == .recording)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
@@ -103,6 +106,7 @@ struct AppSidebar: View {
         case .meetings: "Meeting transcripts (⌘5)"
         case .memory: "What Desk knows about you (⌘8)"
         case .chat: "Chat with a model about what you pick (⌘6)"
+        case .recap: "Where the day on your Mac went (⌘9)"
         }
     }
 }

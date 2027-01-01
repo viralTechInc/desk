@@ -90,6 +90,8 @@ struct MenuBarContent: View {
                 }
             }
 
+            ScreenMenuBarRow()
+
             Hairline()
             HStack {
                 Button("Open Desk") {

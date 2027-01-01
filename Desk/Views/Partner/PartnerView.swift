@@ -10,7 +10,7 @@ struct PartnerView: View {
         let _ = sharing.revision
         if let id = appState.viewingPartnerID, let partner = sharing.partner(id: id) {
             switch appState.viewMode {
-            case .day, .board, .projects, .inbox, .meetings, .memory, .chat: PartnerDayView(partner: partner)
+            case .day, .board, .projects, .inbox, .meetings, .memory, .chat, .recap: PartnerDayView(partner: partner)
             case .week: PartnerWeekView(partner: partner)
             case .month: MonthView(partner: partner)
             }

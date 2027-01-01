@@ -117,6 +117,14 @@ enum DebugHooks {
             case "chat": state.show(.chat)
             case "seedMemory": model.memory.addSamples()
             case "draft": model.chat.usesMemory = true; model.chat.draft = info["value"] ?? "What should I cook for dinner tonight?"
+            case "recap": state.show(.recap)
+            case "seedRecap": model.screen.debugSeed(.sample(on: state.today, calendar: state.calendar))
+            case "previewScreenSettings":
+                let host = NSHostingController(rootView: ScreenSettingsView()
+                    .environment(model.screen).environment(model.chat).frame(width: 520, height: 1100))
+                let w = NSWindow(contentViewController: host)
+                w.title = "Screen preview"
+                w.makeKeyAndOrderFront(nil)
             case "toggleSidebar": AppSidebar.toggle()
             case "seedMeeting":
                 let start = Date().addingTimeInterval(-3600)
