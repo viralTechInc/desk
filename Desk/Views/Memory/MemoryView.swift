@@ -180,7 +180,8 @@ struct MemoryView: View {
 
     private var addRow: some View {
         HStack(spacing: 10) {
-            TextField("Add something Desk should know about you", text: $newText)
+            TextField("Add something Desk should know about you", text: $newText,
+                      prompt: Text("Add something Desk should know about you").foregroundStyle(Theme.inkMuted))
                 .textFieldStyle(.plain)
                 .font(Theme.body)
                 .onSubmit(add)

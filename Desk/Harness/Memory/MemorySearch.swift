@@ -65,7 +65,8 @@ public struct MemorySearch: Sendable {
         return chosen
     }
 
-    /// Memories that say nearly the same as `text`.
+    /// Memories that say nearly the same as `text`: half the words or more, so that a short fact
+    /// with one word changed (“Sister is Anne.” / “Sister is Annette.”) counts.
     static func similar(to text: String, in facts: [MemoryFact]) -> [MemoryFact] {
         let mine = terms(text)
         guard !mine.isEmpty else { return [] }
@@ -73,7 +74,7 @@ public struct MemorySearch: Sendable {
             let theirs = terms(fact.text)
             guard !theirs.isEmpty else { return false }
             let shared = mine.filter { term in theirs.contains { match(term, $0) > 0 } }.count
-            return Double(shared) / Double(max(mine.count, theirs.count)) >= 0.6
+            return Double(shared) / Double(max(mine.count, theirs.count)) >= 0.5
         }
     }
 
