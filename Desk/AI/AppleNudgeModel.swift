@@ -31,7 +31,7 @@ struct AppleNudgeModel: NudgeModel {
                 let session = LanguageModelSession(instructions: Self.system)
                 let verdict = try await session.respond(
                     to: "\(days)\n\n<email>\n\(line.dropFirst(label.count + 3))\n</email>\n\nWhat kind of email is this? Write the to-do in \(ScreenRecapWriter.language).",
-                    generating: MailVerdict.self, options: GenerationOptions(sampling: .greedy)).content
+                    generating: MailVerdict.self, options: GenerationOptions(samplingMode: .greedy)).content
                 guard verdict.kind == Self.request else { continue }
                 found.append(RawNudge(action: "todo", text: verdict.todo, day: verdict.day, from: label,
                                       why: "“\(link.subject)” looks like it's waiting for you."))
