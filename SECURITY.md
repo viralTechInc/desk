@@ -9,6 +9,14 @@ please report it privately.
 repository. Please don't open a public issue for a security problem. Include what you did, what
 happened and which version or commit you built.
 
+## The screen recap
+
+Off by default. When it's on, the words read off the screen are in plain JSON files inside Desk's
+sandbox container (`Application Support/Desk/Screen Recap`), readable only by your user account.
+Pictures are never written to disk. They go to a cloud model only after you pick one for the recap in
+Settings → Screen. Anything that lets them reach a shared folder, a backup, the chat or another
+model is a security bug.
+
 ## Where secrets live
 
 - API keys for Claude, OpenAI and custom servers: the Keychain (`Desk/Assistant/AssistantKeys.swift`,

@@ -16,6 +16,8 @@ final class AppModel {
     let mail: MailStore
     let voice: VoiceController
     let assistant: AssistantModel
+    let screen: ScreenRecorder
+    private let recapNotifier: RecapNotifier?
     /// The Chat page's conversation: its own access and picked items, the same models.
     let chat: AssistantModel
     let startupError: String?
@@ -89,12 +91,30 @@ final class AppModel {
         self.assistant = AssistantModel(store: store)
         self.chat = AssistantModel(store: store, chatKey: "chat")
         chat.mail = mail
+        // The screen recap only records beside the real planner. Scripted runs and tests get
+        // their own folder and preferences, and never look at the screen.
+        let recapDefaults = isRealPlanner ? UserDefaults.standard : UserDefaults(suiteName: "ca.viraltech.desk.scratch-screen") ?? .standard
+        let recapHome = (isRealPlanner ? storeURL?.deletingLastPathComponent() : nil)
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("screen-\(UUID().uuidString)", isDirectory: true)
+        self.screen = ScreenRecorder(root: recapHome.appendingPathComponent("Screen Recap", isDirectory: true), defaults: recapDefaults,
+                                     isAvailable: isRealPlanner, calendar: { [appState] in appState.calendar })
+        self.recapNotifier = isRealPlanner ? RecapNotifier(onOpen: { [appState] in
+            appState.goToToday()
+            appState.show(.recap)
+        }) : nil
         self.startupError = startupError
         // The meeting copilot talks to the model chosen on the Chat page.
         voice.copilotProvider = { [chat] in
             chat.reloadProviders()
             return chat.selected.map(chat.makeProvider)
         }
+        screen.providers = { [chat] in
+            chat.reloadProviders()
+            return chat.providers
+        }
+        screen.makeProvider = { [chat] in chat.makeProvider($0) }
+        screen.announce = { [recapNotifier] in recapNotifier?.post($0) }
+        if isRealPlanner { screen.start() }
         // Every meeting has a page in Projects › Meetings, older recordings included.
         if startupError == nil { store.fileUnfiledMeetings() }
         // Filings into projects that were deleted are dropped on the next mail sync.
@@ -198,6 +218,7 @@ struct DeskApp: App {
                 .environment(model.mail)
                 .environment(model.voice)
                 .environment(model.chat)
+                .environment(model.screen)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear {
                     if let err = model.startupError {
@@ -229,6 +250,8 @@ struct DeskApp: App {
                 .environment(model.sync)
                 .environment(model.mail)
                 .environment(model.voice)
+                .environment(model.chat)
+                .environment(model.screen)
         }
 
         MenuBarExtra {
@@ -237,6 +260,7 @@ struct DeskApp: App {
                 .environment(model.appState)
                 .environment(model.store)
                 .environment(model.calendarService)
+                .environment(model.screen)
         } label: {
             MenuBarLabel()
                 .environment(model.feed)
