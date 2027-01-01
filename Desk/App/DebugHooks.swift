@@ -119,6 +119,8 @@ enum DebugHooks {
             case "draft": model.chat.usesMemory = true; model.chat.draft = info["value"] ?? "What should I cook for dinner tonight?"
             case "recap": state.show(.recap)
             case "seedRecap": model.screen.debugSeed(.sample(on: state.today, calendar: state.calendar))
+            case "nudges": state.show(.nudges)
+            case "seedNudges": model.nudges.debugSeedSamples()
             case "previewScreenSettings":
                 let host = NSHostingController(rootView: ScreenSettingsView()
                     .environment(model.screen).environment(model.chat).frame(width: 520, height: 1100))

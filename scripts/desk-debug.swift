@@ -11,7 +11,7 @@
 //              build/desk-debug folder "Clients"
 //              build/desk-debug project "Website redesign" ["Clients"] [notes=...] [task=...]
 //              build/desk-debug action inbox | syncMail | previewAccounts | openMessage [n] | fileMessage [project]
-//              build/desk-debug action memory [subject] | seedMemory | chat | draft [text]
+//              build/desk-debug action memory [subject] | seedMemory | chat | draft [text] | nudges | seedNudges
 //              (run the app with DESK_FAKE_MAIL=1 for two sample accounts without a Google client)
 import Foundation
 let a = CommandLine.arguments

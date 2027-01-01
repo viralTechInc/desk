@@ -2,7 +2,7 @@ import SwiftUI
 import Observation
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case day, week, month, board, projects, inbox, meetings, memory, chat, recap
+    case day, week, month, board, projects, inbox, meetings, memory, chat, recap, nudges
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -16,6 +16,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .memory: "Memory"
         case .chat: "Chat"
         case .recap: "Screen recap"
+        case .nudges: "Suggestions"
         }
     }
     var symbol: String {
@@ -30,6 +31,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .memory: "brain"
         case .chat: "bubble.left.and.bubble.right"
         case .recap: "chart.bar.xaxis"
+        case .nudges: "lightbulb"
         }
     }
     /// Planner pages tied to a date, which a partner's desk has too.
@@ -40,7 +42,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .day, .recap: "day"
         case .week: "week"
         case .month: "month"
-        case .board, .projects, .inbox, .meetings, .memory, .chat: nil
+        case .board, .projects, .inbox, .meetings, .memory, .chat, .nudges: nil
         }
     }
 }
@@ -218,7 +220,7 @@ final class AppState {
         case .day, .recap: select(calendar.adding(days: n, to: selectedDate))
         case .week: select(calendar.adding(weeks: n, to: selectedDate))
         case .month: select(calendar.adding(months: n, to: selectedDate))
-        case .board, .projects, .inbox, .meetings, .memory, .chat: break
+        case .board, .projects, .inbox, .meetings, .memory, .chat, .nudges: break
         }
     }
 

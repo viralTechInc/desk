@@ -28,6 +28,9 @@ struct RootView: View {
                 } else if appState.viewMode == .recap {
                     // What was on my screen is mine alone; it never leaves this Mac by itself.
                     ScreenRecapPage()
+                } else if appState.viewMode == .nudges {
+                    // Suggestions come from my mail, lists and memory; never a partner's to see.
+                    NudgesPage()
                 } else if appState.viewMode == .meetings {
                     // Transcripts are mine too; they never travel to a partner.
                     MeetingsPage()
@@ -47,12 +50,13 @@ struct RootView: View {
                     case .day: DayView()
                     case .week: WeekView()
                     case .month: MonthView()
-                    case .board, .projects, .inbox, .meetings, .memory, .chat, .recap: EmptyView()
+                    case .board, .projects, .inbox, .meetings, .memory, .chat, .recap, .nudges: EmptyView()
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            if appState.viewMode != .nudges { NudgeStrip() }
             FooterBar()
         }
         .background(Theme.canvas)

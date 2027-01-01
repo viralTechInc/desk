@@ -417,6 +417,10 @@ final class ScreenRecorder {
 
     struct ModelProblem: Error { var message: String }
 
+    /// Whether the person picked this cloud model for their days on screen. Nothing else that
+    /// reads a recap may pass it to a cloud model.
+    func mayGoTo(_ provider: UUID) -> Bool { defaults.string(forKey: Keys.cloudModel) == provider.uuidString }
+
     /// Picking a cloud model is what allows it: the choice is remembered with that model only.
     func choose(_ choice: ModelChoice) {
         modelChoice = choice
@@ -466,37 +470,4 @@ final class ScreenRecorder {
         revision += 1
     }
     #endif
-}
-
-/// The evening's notification. It says how long and how many, never what was on screen.
-@MainActor
-final class RecapNotifier: NSObject, UNUserNotificationCenterDelegate {
-    private let onOpen: @MainActor () -> Void
-
-    init(onOpen: @escaping @MainActor () -> Void) {
-        self.onOpen = onOpen
-        super.init()
-        UNUserNotificationCenter.current().delegate = self
-    }
-
-    func post(_ day: ScreenDay) {
-        let content = UNMutableNotificationContent()
-        content.title = "Your day on screen"
-        content.body = Self.body(day)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "screen-recap-\(day.date.isoString)", content: content, trigger: nil))
-    }
-
-    static func body(_ day: ScreenDay) -> String {
-        let ideas = day.recap?.ideas.count ?? 0
-        let time = ScreenStats.time(ScreenStats(day.spans).total)
-        return ideas == 0 ? "\(time) at the Mac. The recap is ready." : "\(time) at the Mac, and \(ideas) thing\(ideas == 1 ? "" : "s") that could be automated."
-    }
-
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { onOpen() }
-    }
-
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
-    }
 }

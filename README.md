@@ -30,6 +30,8 @@ organize life; a daily notebook to organize the mind.
 - **Screen recap** — off until you turn it on. Desk notes which window is in front through the
   day and, in the evening, tells you where your time went and what could be automated. It stays
   on this Mac, with a pause button and a list of apps it never looks at.
+- **Suggestions** — off until you turn it on. Desk looks over what you let it read through the day
+  and asks about what you may have missed, one thing at a time. Yes does it, No drops it.
 
 **On the iPhone** (a younger, smaller app; see [Desk for iPhone](#desk-for-iphone))
 
@@ -185,7 +187,7 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
 | D / W / M | Day / Week / Month (Month is also ⇧⌘M) |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | Day / Week / Projects / Inbox / Meetings (also in the sidebar; ⌃⌘S hides it) |
 | ⌘7 / ⌘8 | To-dos: every list on one board / Memory |
-| ⌘9 | Screen recap |
+| ⌘9 / ⌘0 | Screen recap / Suggestions |
 | ⇧⌘N / ⌥⌘N | New project / new folder |
 | ⌘C / ⌘V / ⌘X | Copy / paste / cut the selected block (text fields keep the usual meaning) |
 | ⇧⌘R | Weekly review |
@@ -270,6 +272,19 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
     Time Machine, *Sync my devices* or a partner's file. Titles and words are forgotten after 14
     days (your choice); times and recaps stay until you delete them.
   - It needs Screen & System Audio Recording, like meetings, and works only while Desk is open.
+- **Suggestions (⌘0)**: every 30 minutes between 8:00 and 21:00 (your choice) a model reads what you
+  ticked and may suggest up to three things: a new to-do, an event, or a day for a to-do you have.
+  The question shows above the footer of every page, in the menu bar, and in a notification when
+  Desk is behind other windows, each with Yes and No. Nothing is done without a Yes, and a Yes can
+  be undone for a few seconds. Checks where nothing changed don't ask the model. A No is remembered
+  for 30 days (7 for planning a to-do), and questions you don't answer go away after two days.
+  - *What it reads*: the next 7 days of your calendar, open to-dos, unread mail (sender, subject,
+    first line), memories, and the written screen recap of today and yesterday. Untick any of them;
+    *Show What It Read* shows the exact text of the last check.
+  - *Who reads it*: Apple Intelligence or a local model. A cloud model is used only if you pick it
+    on the page, and the recap is left out unless the same model is picked in Settings → Screen.
+  - *Where it's kept*: `Suggestions/`, beside the planner. Never in backups, Time Machine, *Sync my
+    devices* or a partner's file. A to-do or event you say Yes to is an ordinary one from then on.
 - **Projects (⌘3)**: the sidebar lists top-level projects, then each folder with its projects.
   A project page has a title, a task list (same editor as the brain dump, including Find Tasks
   on Macs with Apple Intelligence) and notes. Right-click a project to move it to a folder or
@@ -668,6 +683,10 @@ Desk/
                observe), ScreenEyes (front window, ScreenCaptureKit + Vision), ScreenDay (glances
                into stretches of time), ScreenPrivacy, ScreenStats, ScreenRecapWriter (what the
                model is sent and how its answer is read), ScreenArchive (files)
+  Nudges/      Suggestions: NudgeCenter (when to check, which model, the answers; what the views
+               observe), NudgeDesk (writes the desk out for a model, does what a Yes says),
+               NudgeWriter (the prompt and reading the answer), Nudge (the three things a Yes can
+               do, the rules for turning suggestions away, the file)
   Views/       RootView + toolbar, Day (DayView, NotebookPanel, PlainTextView), Week,
                Board (BoardView: the To-dos Kanban; its rules are in Domain/TaskBoard),
                Projects (ProjectsView: sidebar of folders + project page),

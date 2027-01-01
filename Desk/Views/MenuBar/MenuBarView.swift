@@ -90,6 +90,8 @@ struct MenuBarContent: View {
                 }
             }
 
+            NudgeMenuBarRow()
+
             ScreenMenuBarRow()
 
             Hairline()
