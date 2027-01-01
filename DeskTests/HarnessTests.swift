@@ -221,11 +221,9 @@ struct LibraryToolTests {
         _ = try await remember.run(ToolArguments(["fact": "Prefers mornings for deep work.", "topic": "Preferences"]))
         _ = try await remember.run(ToolArguments(["fact": "Sister is Anne.", "topic": "People"]))
         _ = try await remember.run(ToolArguments(["fact": "Drinks tea, not coffee.", "topic": "Preferences"]))
-        let text = try String(contentsOf: library.root.appendingPathComponent(LibraryWorkspace.memoryNote), encoding: .utf8)
-        let preferences = try #require(text.range(of: "## Preferences"))
-        let people = try #require(text.range(of: "## People"))
-        let tea = try #require(text.range(of: "Drinks tea"))
-        #expect(preferences.lowerBound < tea.lowerBound && tea.lowerBound < people.lowerBound)
+        let facts = try MemoryStore(root: library.root).facts()
+        #expect(facts.map(\.subject) == ["Preferences", "People", "Preferences"])
+        #expect(facts.first?.createdAt == date)
     }
 
     @Test func viewImageReturnsTheImageAndReadPagesLongText() async throws {

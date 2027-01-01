@@ -111,7 +111,12 @@ enum DebugHooks {
                 w.title = "Calendars preview"
                 w.makeKeyAndOrderFront(nil)
             case "meetings": state.showMeetings()
+            case "memory":
+                if let subject = info["value"] { model.memory.subject = subject }
+                state.show(.memory)
             case "chat": state.show(.chat)
+            case "seedMemory": model.memory.addSamples()
+            case "draft": model.chat.usesMemory = true; model.chat.draft = info["value"] ?? "What should I cook for dinner tonight?"
             case "recap": state.show(.recap)
             case "seedRecap": model.screen.debugSeed(.sample(on: state.today, calendar: state.calendar))
             case "previewScreenSettings":

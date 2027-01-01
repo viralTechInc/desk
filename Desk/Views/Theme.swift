@@ -141,6 +141,7 @@ struct QuietButtonStyle: ButtonStyle {
 
 /// Solid ink button for the one primary action in a sheet or popover.
 struct FilledButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -152,6 +153,7 @@ struct FilledButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Theme.ink.opacity(configuration.isPressed ? 0.75 : (hovering ? 0.9 : 1)))
             )
+            .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.12), value: hovering)

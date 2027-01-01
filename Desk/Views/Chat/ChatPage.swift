@@ -57,6 +57,14 @@ private struct ChatSourcesPanel: View {
                     .font(Theme.caption)
                     .foregroundStyle(Theme.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
+                Toggle("Use my memory", isOn: $chat.usesMemory)
+                    .toggleStyle(.checkbox)
+                    .padding(.top, 2)
+                    .accessibilityIdentifier("chat.memory")
+                Text("Memories that share words with your message go along; you see them first. The model can also look up others, and the chat shows each time it does.")
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     SectionLabel(text: "Share with this chat")
                     Spacer()
@@ -99,6 +107,7 @@ private struct ChatSourcesPanel: View {
         .onAppear(perform: refresh)
         .onChange(of: query) { refresh() }
         .onChange(of: store.revision) { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryStore.changed).receive(on: RunLoop.main)) { _ in refresh() }
     }
 
     private func refresh() {
@@ -156,28 +165,57 @@ private struct ChatSourcesPanel: View {
     }
 }
 
-/// Above the message field: the picked items, which of them go with the next message, and
+/// What decides which memories go along with the draft; a change looks them up again.
+private struct RecallKey: Hashable {
+    let draft: String
+    let on: Bool
+    let picked: [ChatSource]
+    let leftOut: Set<UUID>
+    let lines: Int
+
+    @MainActor init(_ chat: AssistantModel) {
+        draft = chat.draft
+        on = chat.usesMemory
+        picked = chat.picked
+        leftOut = chat.leftOutMemories
+        lines = chat.lines.count
+    }
+}
+
+/// Above the message field: the picked items and the memories that fit, which of them go with the next message, and
 /// a way to read exactly what will be sent.
 private struct SharingBar: View {
     let context: ChatContext
     @Binding var previewing: Bool
     @Environment(AssistantModel.self) private var chat
+    @State private var upcoming: [MemoryFact] = []
 
     var body: some View {
+        VStack(spacing: 0) { content }
+            .task(id: RecallKey(chat)) {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                let found = await chat.memories(for: chat.draft)
+                if !Task.isCancelled { upcoming = found }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         let pieces = chat.picked.compactMap { context.piece($0) }
         let fresh = pieces.filter { !chat.wasSent($0) }
-        let characters = fresh.reduce(0) { $0 + $1.characters }
-        if !chat.picked.isEmpty {
+        let characters = fresh.reduce(0) { $0 + $1.characters } + upcoming.reduce(0) { $0 + $1.text.count }
+        if !chat.picked.isEmpty || !upcoming.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(chat.picked, id: \.self) { source in
                             chip(source, piece: pieces.first { $0.source == source })
                         }
+                        ForEach(upcoming) { memoryChip($0) }
                     }
                 }
                 HStack(spacing: 8) {
-                    Text(summary(fresh: fresh.count, sent: pieces.count - fresh.count, characters: characters))
+                    Text(summary(fresh: fresh.count, memories: upcoming.count, sent: pieces.count - fresh.count, characters: characters))
                         .font(Theme.caption)
                         .foregroundStyle(Theme.inkMuted)
                     if characters > 400_000 {
@@ -198,10 +236,13 @@ private struct SharingBar: View {
         }
     }
 
-    private func summary(fresh: Int, sent: Int, characters: Int) -> String {
+    private func summary(fresh: Int, memories: Int, sent: Int, characters: Int) -> String {
         var parts: [String] = []
-        if fresh > 0 {
-            parts.append("\(fresh) item\(fresh == 1 ? "" : "s") go with your next message (about \(Self.tokens(characters)) tokens)")
+        var going: [String] = []
+        if fresh > 0 { going.append("\(fresh) item\(fresh == 1 ? "" : "s")") }
+        if memories > 0 { going.append("\(memories) memor\(memories == 1 ? "y" : "ies")") }
+        if !going.isEmpty {
+            parts.append("\(going.joined(separator: " and ")) \(fresh + memories == 1 ? "goes" : "go") with your next message (about \(Self.tokens(characters)) tokens)")
         }
         if sent > 0 { parts.append("\(sent) already in this chat") }
         return parts.isEmpty ? "" : parts.joined(separator: " · ")
@@ -210,6 +251,25 @@ private struct SharingBar: View {
     static func tokens(_ characters: Int) -> String {
         let t = max(1, characters / 4)
         return t >= 1_000 ? "\((t + 500) / 1_000)k" : "\(t)"
+    }
+
+    private func memoryChip(_ fact: MemoryFact) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "brain").foregroundStyle(Theme.accent)
+            Text(fact.text).lineLimit(1).truncationMode(.tail).frame(maxWidth: 220)
+            Button { chat.leftOutMemories.insert(fact.id) } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.inkMuted)
+            .help("Don’t send this along")
+            .accessibilityLabel("Leave out")
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(Theme.selection))
+        .help("\(fact.text)\nFrom your memory, under \(fact.subject). Goes with your next message.")
     }
 
     private func chip(_ source: ChatSource, piece: ChatPiece?) -> some View {
@@ -243,10 +303,11 @@ private struct SharingPreview: View {
     let context: ChatContext
     @Environment(AssistantModel.self) private var chat
     @Environment(\.dismiss) private var dismiss
+    @State private var memories: [MemoryFact] = []
 
     var body: some View {
         let pieces = chat.picked.compactMap { context.piece($0) }.filter { !chat.wasSent($0) }
-        let text = chat.todayLine + ChatContext.preamble(pieces)
+        let text = chat.front(memories: memories, sharing: pieces)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("What goes with your next message").font(.headline)
@@ -261,12 +322,14 @@ private struct SharingPreview: View {
                     .foregroundStyle(.secondary)
             }
             Text(chat.access == .pickedOnly
-                 ? "Nothing else from your Desk is sent: the model has no way to open other items or see your calendar."
+                 ? (chat.usesMemory
+                    ? "The model can also look up more of your memory during the chat. Turn off “Use my memory” to prevent that. It has no way to open other items or your calendar."
+                    : "Nothing else from your Desk is sent: the model has no way to open other items, your memory or your calendar.")
                  : "\(chat.access.label): the model can also open items on its own during the chat, connected mail and meetings included. Choose “Only what I pick” to prevent that.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             ScrollView {
-                Text(text + "(your message)")
+                Text(text + (chat.draft.isEmpty ? "(your message)" : chat.draft))
                     .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -276,5 +339,6 @@ private struct SharingPreview: View {
         }
         .padding(20)
         .frame(minWidth: 620, minHeight: 480)
+        .task { memories = await chat.memories(for: chat.draft) }
     }
 }

@@ -20,6 +20,8 @@ final class AppModel {
     private let recapNotifier: RecapNotifier?
     /// The Chat page's conversation: its own access and picked items, the same models.
     let chat: AssistantModel
+    /// What Desk knows about its owner, for the Memory page.
+    let memory: MemoryModel
     let startupError: String?
 
     init() {
@@ -90,6 +92,10 @@ final class AppModel {
         self.voice = VoiceController(store: store, settings: settings, appState: appState, calendarService: calendarService)
         self.assistant = AssistantModel(store: store)
         self.chat = AssistantModel(store: store, chatKey: "chat")
+        let library = LibraryWorkspace(root: DeskAssistant.defaultLibraryURL())
+        // Facts from the “About me” note of earlier versions; the note stays if this fails.
+        try? MemoryStore(root: library.root).adoptNote(of: library)
+        self.memory = MemoryModel(store: MemoryStore(root: library.root))
         chat.mail = mail
         // The screen recap only records beside the real planner. Scripted runs and tests get
         // their own folder and preferences, and never look at the screen.
@@ -218,6 +224,7 @@ struct DeskApp: App {
                 .environment(model.mail)
                 .environment(model.voice)
                 .environment(model.chat)
+                .environment(model.memory)
                 .environment(model.screen)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear {

@@ -335,7 +335,7 @@ struct TaskToolTests {
 
     @Test func eachAccessGetsWhatItSays() async throws {
         let mail = SampleMail()
-        #expect(try await names(.pickedOnly, mail: mail) == ["calendar_add", "todos_add"])
+        #expect(try await names(.pickedOnly, mail: mail) == ["calendar_add", "todos_add", "memory_remember"])
         #expect(try await names(.pickedOnly, mail: mail, approval: .readOnly).isEmpty)
         let looking = try await names(.canLook, mail: mail)
         #expect(looking.isSuperset(of: ["todos_add", "todos_list", "mail_list", "mail_search", "mail_read", "meetings_list", "meetings_read"]))

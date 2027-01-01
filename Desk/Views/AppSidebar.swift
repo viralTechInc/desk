@@ -10,6 +10,7 @@ import SwiftUI
 ///     Projects
 ///     Inbox
 ///     Meetings
+///     Memory
 ///     Chat
 ///     Screen recap
 ///
@@ -42,6 +43,7 @@ struct AppSidebar: View {
             item(.projects)
             item(.inbox, badge: mail.hasAccounts && !mail.messages.isEmpty ? "\(mail.messages.count)" : nil)
             item(.meetings, recording: voice.isRecordingMeeting)
+            item(.memory)
             item(.chat)
             item(.recap, recording: screen.status == .recording)
             Spacer(minLength: 0)
@@ -102,6 +104,7 @@ struct AppSidebar: View {
         case .projects: "Projects (⌘3)"
         case .inbox: "Inbox (⌘4)"
         case .meetings: "Meeting transcripts (⌘5)"
+        case .memory: "What Desk knows about you (⌘8)"
         case .chat: "Chat with a model about what you pick (⌘6)"
         case .recap: "Where the day on your Mac went (⌘9)"
         }

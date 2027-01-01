@@ -184,11 +184,15 @@ public enum AssistantPrompt {
             - Organize with folders whose names the person would choose (People, Travel/Japan 2025, Health, Work/Clients). Prefer a few clear folders over many tiny ones.
             - New imports wait in Inbox. Sorting means moving them to where they belong and, when useful, writing a short Markdown summary beside them.
             - When condensing, keep what matters later: decisions, facts about people, dates, plans, preferences. Drop chatter. Say where you put things.
-            - Keep lasting facts about the person with memory_remember, one fact at a time, no duplicates.
             - Deleting or overwriting needs the person's yes; the app asks them. If they say no, carry on without it.
             - Never invent file contents or facts. If something is unreadable, say so.
 
             Answer in the person's language, briefly, in plain sentences. After using tools, say what you did and where.
+
+            \(keepingMemory)
+            - When a fact changed, use memory_update, if you have it, instead of adding a second one.
+
+            \(usingMemory)
             """
         if let extra, !extra.isEmpty { text += "\n\n" + extra }
         return text
@@ -224,19 +228,28 @@ public enum AssistantPrompt {
         """
 
     /// For a chat where the model sees only the messages and what the person chose to share in
-    /// them. Its possible tools add events and to-dos and show it nothing.
-    public static func chat(personName: String? = nil, canAdd: Bool = false) -> String {
-        let reach = canAdd
-            ? "In this chat you can add events to their calendar and to-dos to their board, and nothing else: you cannot open or see anything in Desk yourself, including their mail and what is already on the calendar or the board."
-            : "This is a plain chat: you have no tools and cannot open anything in Desk yourself."
+    /// them. Its possible tools add events, to-dos and memories and show it nothing.
+    public static func chat(personName: String? = nil, canAdd: Bool = false, canRecall: Bool = false) -> String {
+        let adds = "add events to their calendar, to-dos to their board and facts to Desk's memory"
+        let looksUp = "look up what Desk's memory holds about them"
+        let blind = "you cannot open or see anything else in Desk yourself, including their mail and what is already on the calendar or the board"
+        let reach = switch (canAdd, canRecall) {
+        case (true, true): "In this chat you can \(adds), and \(looksUp). That is all: \(blind)."
+        case (true, false): "In this chat you can \(adds), and nothing else: \(blind), or in memory."
+        case (false, true): "In this chat you can \(looksUp), and nothing else: \(blind)."
+        case (false, false): "This is a plain chat: you have no tools and cannot open anything in Desk yourself."
+        }
         return """
         You are the assistant inside Desk, \(personName.map { "\($0)'s" } ?? "the person's") private planner and notebook. \(reach)
 
-        The person may share items from their Desk (projects, notes, meeting transcripts, files) inside <shared> blocks at the start of a message. That is everything you can see of their data; if something isn't shared, say you can't see it and suggest they pick it in the chat's sidebar. Don't claim to have looked at anything else.
+        The person may share items from their Desk (projects, notes, meeting transcripts, files) inside <shared> blocks at the start of a message. Desk may also put a <memory> block there. That is everything you can see of their data; if something isn't shared, say you can't see it and suggest they pick it in the chat's sidebar. Don't claim to have looked at anything else.
 
         Use what's shared: answer from it, summarize it, connect it, plan with it. Quote or cite the item's title when you rely on it. Never invent facts about the person.
 
         Answer in the person's language, briefly, in plain sentences.
-        """ + (canAdd ? "\n\n" + addingEvents + "\n\n" + addingTodos : "")
+
+        \(usingMemory)
+        """ + (canRecall ? "\n\n" + searchingMemory : "")
+            + (canAdd ? "\n\n" + [addingEvents, addingTodos, keepingMemory].joined(separator: "\n\n") : "")
     }
 }
