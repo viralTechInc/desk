@@ -6,7 +6,9 @@ protocol NudgeModel: Sendable {
     var isLocal: Bool { get }
     /// About how much fits in one request, in characters.
     var budget: Int { get }
-    func look(at digest: String) async throws -> [RawNudge]
+    /// What it reads well enough to be shown. The on-device model only does mail, one at a time.
+    var reads: Set<NudgeSource> { get }
+    func look(at digest: NudgeDigest) async throws -> [RawNudge]
 }
 
 enum NudgeWriter {
@@ -28,11 +30,11 @@ enum NudgeWriter {
         </desk>
 
         Reply with JSON only, no other text, in this shape:
-        {"suggestions": [{"action": "todo", "text": "…", "day": "YYYY-MM-DD", "start": "", "end": "", "from": "M1", "why": "…"}]}
-        - action: "todo" adds a new to-do; "event" puts something on the calendar; "plan" puts an existing to-do (T1, T2…) on a day.
+        {"suggestions": [{"action": "…", "text": "…", "day": "YYYY-MM-DD", "start": "", "end": "", "from": "…", "why": "…"}]}
+        - action: "todo" adds a new to-do; "event" puts something on the calendar, only when an email gives its day and time; "plan" puts an existing to-do (T1, T2…) on a day.
         - text: for todo and event, a few words; a to-do starts with a verb.
         - day: the day to do it, or the day of the event. start and end: only for an event, as HH:MM on a 24-hour clock.
-        - from: the M, T or R label it comes from, or empty.
+        - from: the label of the one line it comes from (M for email, T for to-dos, C for calendar, R for recap, F for facts). Without one it is thrown away.
         - why: one short sentence to "you" with the fact it rests on.
         At most \(most), the most important first. Nothing worth it: {"suggestions": []}. Write text and why in \(ScreenRecapWriter.language).
         """
@@ -61,7 +63,9 @@ struct ProviderNudgeModel: NudgeModel {
     /// It runs all day, so even a big model is sent a modest amount.
     var budget: Int { min(24_000, max(3_000, provider.info.contextCharacters - 9_000)) }
 
-    func look(at digest: String) async throws -> [RawNudge] {
-        try NudgeWriter.parse(try await provider.complete(system: NudgeWriter.system, prompt: NudgeWriter.prompt(digest), maxTokens: 4_000))
+    var reads: Set<NudgeSource> { Set(NudgeSource.allCases) }
+
+    func look(at digest: NudgeDigest) async throws -> [RawNudge] {
+        try NudgeWriter.parse(try await provider.complete(system: NudgeWriter.system, prompt: NudgeWriter.prompt(digest.text), maxTokens: 4_000))
     }
 }

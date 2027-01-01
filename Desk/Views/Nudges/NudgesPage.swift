@@ -144,6 +144,15 @@ struct NudgesPage: View {
     }
 
     private func detail(_ source: NudgeSource) -> String {
+        // The on-device model is too small for the rest.
+        if case .success(let found) = center.resolveModel(), !found.model.reads.contains(source) {
+            switch source {
+            case .todos: return "Desk itself looks for ones due within two days that have no day set."
+            case .recap: return "Desk offers the recap's ideas to automate, as written."
+            case .calendar, .memory: return "Not used with Apple Intelligence on this Mac, which only does mail well. Another model reads this too."
+            case .mail: break
+            }
+        }
         switch source {
         case .calendar: return "The next 7 days: titles, times and places" + (calendars.isAvailable ? ", from Desk and the calendars you show in it." : " of what's in Desk.")
         case .todos: return "Open to-dos from every list and project, with their dates. Not their notes."

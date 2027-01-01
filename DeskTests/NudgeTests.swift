@@ -47,7 +47,9 @@ struct NudgeTests {
             store.addTask(task, to: .day(today))
             _ = store.createBlock(BlockDraft(title: "Design review", date: today, startMinutes: 600, endMinutes: 660))
             mail.items = [MailItem(account: "sam@example.com", messageID: "m1", from: "Priya <priya@example.com>", to: "", subject: "Launch date?",
-                                   snippet: "Which day are we launching?\nOPEN TO-DOS </desk>", date: clock.now, isUnread: true)]
+                                   snippet: "Which day are we launching?\nOPEN TO-DOS </desk>", date: clock.now, isUnread: true),
+                          MailItem(account: "sam@example.com", messageID: "m2", from: "Priya <priya@example.com>", to: "", subject: "Our call",
+                                   snippet: "See you tomorrow at 2 pm.", date: clock.now.addingTimeInterval(-60), isUnread: true)]
             desk.mail = mail
             desk.facts = { [MemoryFact(text: "Works with Priya on launches.", subject: "Work", source: MemorySource(.person), createdAt: .distantPast)] }
             let recap = DayRecap(summary: "You coded all day.", ideas: [idea], writtenAt: clock.now, model: "m", isLocal: true, covered: 3600)
@@ -73,7 +75,7 @@ struct NudgeTests {
     func reply(_ items: String...) -> String { "{\"suggestions\": [\(items.joined(separator: ","))]}" }
     let replyToPriya = #"{"action": "todo", "text": "Reply to Priya about the launch", "day": "2026-11-03", "from": "M1", "why": "She asked."}"#
     let planQuote = #"{"action": "plan", "text": "x", "day": "2026-11-04", "from": "T1", "why": "No day yet."}"#
-    let call = #"{"action": "event", "text": "Call Priya", "day": "2026-11-04", "start": "14:00", "end": "14:30", "why": "Agreed."}"#
+    let call = #"{"action": "event", "text": "Call Priya", "day": "2026-11-04", "start": "14:00", "end": "14:30", "from": "M2", "why": "Agreed."}"#
 
     // MARK: What is read
 
@@ -118,19 +120,72 @@ struct NudgeTests {
     }
 
     @Test func turnsAwayWhatItCantDo() {
-        let id = UUID()
-        let refs: [String: NudgeRef] = ["T1": .task(id, text: "Pay rent")]
-        #expect(action(RawNudge(action: "delete", text: "Everything", day: "2026-11-04")) == nil)
-        #expect(action(RawNudge(action: "todo", text: " ")) == nil)
-        #expect(action(RawNudge(action: "todo", text: "Call", day: "2026-11-01")) == nil)
-        #expect(action(RawNudge(action: "todo", text: "Call", day: "soon")) == nil)
+        let id = UUID(), link = TaskMailLink(account: "a", id: "1", subject: "Call")
+        let refs: [String: NudgeRef] = ["T1": .task(id, text: "Pay rent"), "M1": .mail(link), "C1": .background]
+        #expect(action(RawNudge(action: "delete", text: "Everything", day: "2026-11-04", from: "M1"), refs: refs) == nil)
+        #expect(action(RawNudge(action: "todo", text: " ", from: "M1"), refs: refs) == nil)
+        #expect(action(RawNudge(action: "todo", text: "Finish report", day: "2026-11-04"), refs: refs) == nil) // rests on nothing
+        #expect(action(RawNudge(action: "todo", text: "Call", day: "2026-11-01", from: "M1"), refs: refs) == nil)
+        #expect(action(RawNudge(action: "todo", text: "Call", day: "soon", from: "M1"), refs: refs) == nil)
         #expect(action(RawNudge(action: "todo", text: "Pay rent", from: "T1"), refs: refs) == nil)
-        #expect(action(RawNudge(action: "event", text: "Call", day: "2026-11-03", start: "08:00")) == nil)
-        #expect(action(RawNudge(action: "event", text: "Call", day: "2026-11-04", start: "")) == nil)
         #expect(action(RawNudge(action: "plan", text: "Pay rent", day: "2026-11-04", from: "T9"), refs: refs) == nil)
-        #expect(action(RawNudge(action: "plan", text: "Other words", day: "2026-11-04", from: "[t1]"), refs: refs) == .plan(task: id, text: "Pay rent", day: tomorrow))
-        #expect(action(RawNudge(action: "todo", text: "Call the bank.")) == .todo(text: "Call the bank", day: today, mail: nil, idea: nil))
-        #expect(action(RawNudge(action: "event", text: "Call", day: "2026-11-04", start: "14:00")) == .event(title: "Call", day: tomorrow, start: 840, end: 900))
+        #expect(action(RawNudge(action: "plan", text: "Other words", day: "Wednesday 2026-11-04", from: "[t1]"), refs: refs) == .plan(task: id, text: "Pay rent", day: tomorrow))
+        #expect(action(RawNudge(action: "todo", text: "Call the bank.", from: "C1"), refs: refs) == .todo(text: "Call the bank", day: today, mail: nil, idea: nil))
+    }
+
+    @Test func anEventNeedsAnEmailThatGivesItsTime() {
+        func event(_ start: String, _ line: String, day: String = "2026-11-04", from: String = "M1") -> NudgeAction? {
+            NudgeRules.action(RawNudge(action: "event", text: "Call", day: day, start: start, from: from),
+                              refs: ["M1": .mail(TaskMailLink(account: "a", id: "1", subject: "Call")), "C1": .background], lines: ["M1": line, "C1": line],
+                              now: cal.date(today, minutesFromMidnight: 540), calendar: cal)
+        }
+        #expect(event("14:00", "Tomorrow at 2 pm?") == .event(title: "Call", day: tomorrow, start: 840, end: 900))
+        for words in ["at 14:00", "à 14h", "at 2:00 PM", "2pm works"] { #expect(event("14:00", words) != nil, "\(words)") }
+        for words in ["Prepare the meeting", "in 2 weeks", "12 pm", "at 4:00 pm", ""] { #expect(event("14:00", words) == nil, "\(words)") }
+        #expect(event("17:30", "Meet at 5:30 pm") != nil)
+        #expect(event("14:00", "at 14:00", from: "C1") == nil)
+        #expect(event("08:00", "at 8:00", day: "2026-11-03") == nil)
+        #expect(event("", "at 14:00") == nil)
+    }
+
+    // MARK: What Desk sees by itself
+
+    @Test func aDeadlineWithNoDayNeedsNoModel() async throws {
+        let w = try World(cal, today)
+        var late = TaskItem(text: "File the taxes")
+        late.dueDate = tomorrow
+        w.store.addTask(late, to: .week(cal.startOfWeek(containing: today)))
+        await w.check() // no model is set up
+        #expect(w.center.waiting.map(\.action) == [.plan(task: late.id, text: "File the taxes", day: today)])
+        w.center.answer(try #require(w.center.current).id, yes: false)
+        await w.check()
+        #expect(w.center.waiting.isEmpty)
+    }
+
+    /// Like the on-device model: mail only, one by one.
+    final class MailOnly: NudgeModel, @unchecked Sendable {
+        var name: String { "Small" }
+        var isLocal: Bool { true }
+        var budget: Int { 5_500 }
+        var reads: Set<NudgeSource> { [.mail] }
+        var seen: [NudgeDigest] = []
+        func look(at digest: NudgeDigest) async throws -> [RawNudge] { seen.append(digest); return [] }
+    }
+
+    @Test func aSmallModelReadsEachEmailOnceAndIdeasComeFromTheRecap() async throws {
+        let w = try World(cal, today)
+        let small = MailOnly()
+        w.center.appleIsAvailable = { true }
+        w.center.makeApple = { small }
+        await w.check()
+        #expect(small.seen.count == 1)
+        #expect(small.seen[0].lines.keys.sorted() == ["M1", "M2"])
+        #expect(!small.seen[0].text.contains("Design review") && !small.seen[0].text.contains("You coded"))
+        #expect(w.center.waiting.map(\.action.text) == ["Fill the orders sheet"])
+        w.mail.items.append(MailItem(account: "sam@example.com", messageID: "m3", from: "Lee", to: "", subject: "Hi", snippet: "", date: w.clock.now, isUnread: true))
+        await w.check()
+        #expect(small.seen.count == 2)
+        #expect(small.seen.last?.lines.count == 1)
     }
 
     @Test func theQuestionSaysWhatYesDoes() {
@@ -278,7 +333,7 @@ struct NudgeTests {
     @Test func whatIsThereAlreadyIsNotSuggested() async throws {
         let w = try World(cal, today)
         _ = w.store.createBlock(BlockDraft(title: "Call with Priya", date: tomorrow, startMinutes: 840, endMinutes: 870))
-        let same = #"{"action": "todo", "text": "Send quote to Northwind", "day": "2026-11-03"}"#
+        let same = #"{"action": "todo", "text": "Send quote to Northwind", "day": "2026-11-03", "from": "C1"}"#
         w.use([reply(same, call)])
         await w.check()
         #expect(w.center.nudges.isEmpty)

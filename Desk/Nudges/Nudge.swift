@@ -83,6 +83,8 @@ enum NudgeRef: Hashable, Sendable {
     case mail(TaskMailLink)
     case task(UUID, text: String)
     case idea(NudgeIdea)
+    /// An event or a memory: a reason for a to-do, with nothing to link to.
+    case background
 }
 
 enum NudgeRules {
@@ -90,13 +92,18 @@ enum NudgeRules {
     static let longestText = 160
 
     /// Turns a model's words into something Desk can do, or nothing when a part is missing or wrong.
-    static func action(_ raw: RawNudge, refs: [String: NudgeRef], now: Date, calendar: DeskCalendar) -> NudgeAction? {
+    /// It has to name what it rests on, because small models make things up when nothing was missed,
+    /// and an event's time has to be in the email it cites (`lines` holds what each label said).
+    static func action(_ raw: RawNudge, refs: [String: NudgeRef], lines: [String: String] = [:], now: Date, calendar: DeskCalendar) -> NudgeAction? {
         let today = calendar.today(now: now)
-        let ref = refs[raw.from.uppercased().filter { $0.isLetter || $0.isNumber }]
+        let label = raw.from.uppercased().filter { $0.isLetter || $0.isNumber }
+        guard let ref = refs[label] else { return nil }
         var text = MemoryText.oneLine(raw.text)
         while text.hasSuffix(".") { text.removeLast() }
         let givenDay = raw.day.trimmingCharacters(in: .whitespaces)
-        let day = try? CalendarTools.date(givenDay, "day", calendar)
+        // Some models write "Wednesday 2026-11-04".
+        let written = givenDay.range(of: #"\d{4}-\d{2}-\d{2}"#, options: .regularExpression).map { String(givenDay[$0]) } ?? givenDay
+        let day = try? CalendarTools.date(written, "day", calendar)
         if let day, day < today || calendar.days(from: today, to: day) > furthestDay { return nil }
 
         switch raw.action.lowercased().trimmingCharacters(in: .whitespaces) {
@@ -106,19 +113,30 @@ enum NudgeRules {
             case .task: return nil // it is a to-do already
             case .mail(let link): return .todo(text: text, day: day ?? today, mail: link, idea: nil)
             case .idea(let idea): return .todo(text: text, day: day ?? today, mail: nil, idea: idea)
-            case nil: return .todo(text: text, day: day ?? today, mail: nil, idea: nil)
+            case .background: return .todo(text: text, day: day ?? today, mail: nil, idea: nil)
             }
         case "event":
-            guard !text.isEmpty, text.count <= longestText, let day, let start = try? CalendarTools.minutes(raw.start, "start") else { return nil }
+            guard !text.isEmpty, text.count <= longestText, let day, case .mail = ref,
+                  let start = try? CalendarTools.minutes(raw.start, "start"), mentions(start, in: lines[label] ?? "") else { return nil }
             let end = (try? CalendarTools.minutes(raw.end, "end")) ?? min(start + 60, TimeRules.dayMinutes)
             guard end - start >= TimeRules.minimumDuration, day > today || start > calendar.minutesFromMidnight(now) else { return nil }
             return .event(title: text, day: day, start: start, end: end)
         case "plan":
-            guard case .task(let id, let words)? = ref, let day else { return nil }
+            guard case .task(let id, let words) = ref, let day else { return nil }
             return .plan(task: id, text: words, day: day)
         default:
             return nil
         }
+    }
+
+    /// Whether a text gives this time: 14:00, 14h, 2 pm, 2:30 PM, noon.
+    static func mentions(_ minutes: Int, in text: String) -> Bool {
+        let h = minutes / 60, m = minutes % 60, h12 = h % 12 == 0 ? 12 : h % 12
+        let mm = String(format: "%02d", m)
+        var forms = ["0?\(h) ?[:hH.] ?\(mm)(?!\\d)", "\(h12)[:.]\(mm) ?\(h < 12 ? "a" : "p")\\.?m"]
+        if m == 0 { forms += ["0?\(h) ?h(?![a-z0-9])", "\(h12) ?\(h < 12 ? "a" : "p")\\.?m"] }
+        if minutes == 720 { forms += ["noon", "midi"] }
+        return text.range(of: "(?<![0-9A-Za-z:])(\(forms.joined(separator: "|")))", options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// Whether the person was already asked this, in these or other words.
@@ -155,6 +173,8 @@ struct NudgeArchive: Sendable {
     struct Contents: Codable {
         var nudges: [Nudge] = []
         var lastCheck: NudgeCheck?
+        /// Emails already looked at one by one (`MailItem.id`), so each is judged once.
+        var readMail: [String]?
     }
 
     let root: URL

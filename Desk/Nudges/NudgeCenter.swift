@@ -62,6 +62,7 @@ final class NudgeCenter {
     @ObservationIgnored var providers: () -> [ProviderConfig] = { [] }
     @ObservationIgnored var makeProvider: (ProviderConfig) -> any ModelProvider = { ProviderFactory.make($0, apiKey: nil) }
     @ObservationIgnored var appleIsAvailable: () -> Bool = { AppleWeekAdvisor.isAvailable }
+    @ObservationIgnored var makeApple: () -> any NudgeModel = { AppleNudgeModel() }
     /// Whether this cloud model was also picked for the screen recap. Any other never sees it.
     @ObservationIgnored var recapMayGoTo: (UUID) -> Bool = { _ in false }
     @ObservationIgnored var askToNotify: () -> Void = {}
@@ -76,6 +77,7 @@ final class NudgeCenter {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var triedAt: Date?
+    @ObservationIgnored private var readMail: [String]
     @ObservationIgnored private var outcomeTimer: Task<Void, Never>?
 
     init(desk: NudgeDesk, root: URL, defaults: UserDefaults = .standard, isAvailable: Bool = true, now: @escaping () -> Date = { Date() }) {
@@ -98,6 +100,7 @@ final class NudgeCenter {
         let saved = archive.load()
         nudges = saved.nudges
         lastCheck = saved.lastCheck
+        readMail = saved.readMail ?? []
         triedAt = saved.lastCheck?.at
     }
 
@@ -178,8 +181,9 @@ final class NudgeCenter {
 
     /// What is read when this model does the reading.
     func readable(by model: Resolved) -> Set<NudgeSource> {
-        guard !model.model.isLocal, !(model.provider.map(recapMayGoTo) ?? false) else { return sources }
-        return sources.subtracting([.recap])
+        let read = sources.intersection(model.model.reads)
+        guard !model.model.isLocal, !(model.provider.map(recapMayGoTo) ?? false) else { return read }
+        return read.subtracting([.recap])
     }
 
     /// `asked`: the person pressed Check Now, so it goes ahead even when nothing changed.
@@ -200,6 +204,7 @@ final class NudgeCenter {
         guard isOn else { return }
         let choice = modelChoice, allowed = sources
         let resolved: Resolved
+        if sources.contains(.todos), let found = desk.dueWithoutADay(asked: nudges, now: now()) { keep([found]) }
         switch resolveModel() {
         case .success(let found): resolved = found
         case .failure(let failure):
@@ -208,7 +213,11 @@ final class NudgeCenter {
         }
         let model = resolved.model
         let reading = readable(by: resolved)
-        let digest = desk.digest(reading, asked: nudges, budget: model.budget, now: now())
+        // Ideas the model isn't shown are offered as the recap wrote them; they stay on this Mac.
+        if sources.contains(.recap), !reading.contains(.recap), let found = desk.recapIdea(asked: nudges, now: now()) { keep([found]) }
+        let oneByOne = model.reads == [.mail]
+        let digest = desk.digest(reading, asked: nudges, skippingMail: oneByOne && !asked ? Set(readMail) : [],
+                                 budget: model.budget, now: now())
         var record = NudgeCheck(at: now(), model: model.name, isLocal: model.isLocal, sources: reading, fingerprint: digest.fingerprint)
         // Nothing to read, or the same as last time: no need to ask the model.
         if digest.isEmpty || (!asked && lastCheck?.fingerprint == digest.fingerprint) {
@@ -218,11 +227,15 @@ final class NudgeCenter {
         }
         lastSent = digest.text
         do {
-            let raw = try await model.look(at: digest.text)
+            let raw = try await model.look(at: digest)
             // Turned off, or told to read less or use another model meanwhile: none of it is kept.
             guard isOn, modelChoice == choice, sources == allowed else { return }
             record.at = now()
             lastCheck = record
+            if oneByOne {
+                for case .mail(let link) in digest.refs.values { readMail.append("\(link.account)/\(link.id)") }
+                readMail = Array(readMail.suffix(1_000))
+            }
             keep(raw, from: digest, sources: reading)
         } catch {
             guard isOn else { return }
@@ -232,16 +245,23 @@ final class NudgeCenter {
 
     private func keep(_ raw: [RawNudge], from digest: NudgeDigest, sources: Set<NudgeSource>) {
         let now = now()
-        let wasWaiting = !waiting.isEmpty
-        for item in raw {
-            guard waiting.count < Self.mostWaiting,
-                  let action = NudgeRules.action(item, refs: digest.refs, now: now, calendar: desk.store.calendar),
-                  !NudgeRules.wasAsked(action, in: nudges, now: now), desk.isNeeded(action, now: now) else { continue }
+        keep(raw.compactMap { item in
+            guard let action = NudgeRules.action(item, refs: digest.refs, lines: digest.lines, now: now, calendar: desk.store.calendar) else { return nil }
             let why = MemoryText.oneLine(item.why)
-            nudges.append(Nudge(action: action, why: why.count > 240 ? String(why.prefix(240)) + "…" : why, createdAt: now, sources: sources))
+            return Nudge(action: action, why: why.count > 240 ? String(why.prefix(240)) + "…" : why, createdAt: now, sources: sources)
+        })
+    }
+
+    /// Keeps what is new and still needed, as far as there is room.
+    private func keep(_ found: [Nudge]) {
+        let now = now()
+        let wasWaiting = !waiting.isEmpty
+        for nudge in found where waiting.count < Self.mostWaiting {
+            guard !NudgeRules.wasAsked(nudge.action, in: nudges, now: now), desk.isNeeded(nudge.action, now: now) else { continue }
+            nudges.append(nudge)
         }
         save()
-        if !wasWaiting { announceNext() }
+        if !wasWaiting, !waiting.isEmpty { announceNext() }
     }
 
     // MARK: Yes or No
@@ -318,7 +338,7 @@ final class NudgeCenter {
         nudge.action.question(today: desk.store.calendar.today(now: now()), calendar: desk.store.calendar)
     }
 
-    private func save() { try? archive.save(.init(nudges: nudges, lastCheck: lastCheck)) }
+    private func save() { try? archive.save(.init(nudges: nudges, lastCheck: lastCheck, readMail: readMail)) }
 
     // MARK: Which model
 
@@ -349,10 +369,10 @@ final class NudgeCenter {
         func problem(_ message: String) -> Result<Resolved, ScreenRecorder.ModelProblem> { .failure(.init(message: message)) }
         switch modelChoice {
         case .apple:
-            return appleIsAvailable() ? .success(Resolved(model: AppleNudgeModel()))
+            return appleIsAvailable() ? .success(Resolved(model: makeApple()))
                 : problem("Apple Intelligence isn't on for this Mac. Turn it on in System Settings, or pick another model.")
         case .automatic:
-            if appleIsAvailable() { return .success(Resolved(model: AppleNudgeModel())) }
+            if appleIsAvailable() { return .success(Resolved(model: makeApple())) }
             for config in providers() {
                 let provider = makeProvider(config)
                 if provider.info.isLocal { return .success(Resolved(model: ProviderNudgeModel(provider: provider), provider: config.id)) }

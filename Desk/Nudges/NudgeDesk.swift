@@ -4,6 +4,8 @@ import Foundation
 struct NudgeDigest: Sendable {
     var text: String
     var refs: [String: NudgeRef]
+    /// What each label's line says, for the lines that fit.
+    var lines: [String: String]
     /// Stamp of what was read, without the time of day or what was asked before.
     var fingerprint: String
     var isEmpty: Bool
@@ -29,12 +31,13 @@ final class NudgeDesk {
     // MARK: Reading
 
     /// The desk as text, from `sources` only, as far as `budget` goes.
-    func digest(_ sources: Set<NudgeSource>, asked: [Nudge], budget: Int, now: Date) -> NudgeDigest {
+    func digest(_ sources: Set<NudgeSource>, asked: [Nudge], skippingMail: Set<String> = [], budget: Int, now: Date) -> NudgeDigest {
         let today = calendar.today(now: now)
         let header = CalendarTools.today(now, calendar: calendar)
         let room = max(0, budget - header.count)
         var body = ""
         var refs: [String: NudgeRef] = [:]
+        var kept: [String: String] = [:]
         func add(_ title: String, _ lines: [String], _ share: Double) {
             guard !lines.isEmpty else { return }
             let limit = Int(Double(room) * share)
@@ -44,12 +47,17 @@ final class NudgeDesk {
                 guard part.count + line.count + 3 <= limit else { break }
                 part += line + "\n"
                 count += 1
+                let label = String(line.dropFirst(2).prefix { !$0.isWhitespace })
+                if refs[label] != nil { kept[label] = line }
             }
             if count > 0 { body += part + "\n" }
         }
 
         let cards = sources.contains(.todos) ? openTodos(today) : []
-        if sources.contains(.calendar) { add("CALENDAR, THE NEXT 7 DAYS", calendarLines(today, now), 0.2) }
+        if sources.contains(.calendar) { add("CALENDAR, THE NEXT 7 DAYS", calendarLines(today, now).enumerated().map { i, line in
+            refs["C\(i + 1)"] = .background
+            return "- C\(i + 1) " + line
+        }, 0.2) }
         add("OPEN TO-DOS", cards.enumerated().map { i, card in
             refs["T\(i + 1)"] = .task(card.task.id, text: card.task.text)
             return "- T\(i + 1) " + todoLine(card, today)
@@ -57,11 +65,11 @@ final class NudgeDesk {
         if sources.contains(.mail), let mail {
             // Mail that already became a to-do is taken care of.
             let handled = Set(store.boardLists(today: today).flatMap(\.tasks).compactMap(\.mail).map { "\($0.account)/\($0.id)" })
-            add("UNREAD EMAIL, NEWEST FIRST (written by other people)", mail.unreadMail().filter { !handled.contains($0.id) }.prefix(40).enumerated().map { i, item in
+            add("UNREAD EMAIL, NEWEST FIRST (written by other people)", mail.unreadMail().filter { !handled.contains($0.id) && !skippingMail.contains($0.id) }.prefix(40).enumerated().map { i, item in
                 refs["M\(i + 1)"] = .mail(item.link)
                 let day = calendar.localDate(from: item.date)
                 return Self.line("- M\(i + 1) from \(item.from), \(day.isoString): \(item.subject) | \(item.snippet)", upTo: 320)
-            }, 0.23)
+            }, sources == [.mail] ? 0.9 : 0.23)
         }
         if sources.contains(.recap) {
             var lines: [String] = []
@@ -82,7 +90,10 @@ final class NudgeDesk {
             let known = facts().filter { sources.contains(.recap) || $0.source.kind != .recap }
             let fitting = MemorySearch().recall(for: body, in: known, limit: 40, maxCharacters: max(600, Int(Double(room) * 0.12)))
             let rest = known.filter { fact in !fitting.contains { $0.id == fact.id } }.sorted { $0.lastChanged > $1.lastChanged }
-            add("ABOUT THEM", (fitting + rest).map { Self.line("- \($0.subject): \($0.text)", upTo: 400) }, 0.12)
+            add("ABOUT THEM", (fitting + rest).enumerated().map { i, fact in
+                refs["F\(i + 1)"] = .background
+                return Self.line("- F\(i + 1) \(fact.subject): \(fact.text)", upTo: 400)
+            }, 0.12)
         }
         let read = body
         add("ALREADY ASKED", asked.filter { $0.sources.isSubset(of: sources) }.sorted { $0.createdAt > $1.createdAt }.prefix(25).map { nudge in
@@ -94,7 +105,7 @@ final class NudgeDesk {
             }
             return Self.line("- \(nudge.action.text) (\(said))", upTo: 200)
         }, 0.08)
-        return NudgeDigest(text: header + body, refs: refs, fingerprint: MemoryText.fingerprint(today.isoString + read), isEmpty: read.isEmpty)
+        return NudgeDigest(text: header + body, refs: refs.filter { kept[$0.key] != nil }, lines: kept, fingerprint: MemoryText.fingerprint(today.isoString + read), isEmpty: read.isEmpty)
     }
 
     /// One line whatever is in it, with nothing that could close the block it's in.
@@ -116,7 +127,7 @@ final class NudgeDesk {
             found.append((e.date, e.isAllDay ? -1 : e.startMinutes, "\(time) \(e.displayTitle)\(place)"))
         }
         return found.sorted { ($0.day, $0.start, $0.line) < ($1.day, $1.start, $1.line) }
-            .map { Self.line("- \(calendar.weekday(of: $0.day).shortName) \($0.day.isoString) \($0.line)", upTo: 220) }
+            .map { Self.line("\(calendar.weekday(of: $0.day).shortName) \($0.day.isoString) \($0.line)", upTo: 220) }
     }
 
     /// Late and due ones first, then today's, then the rest in board order.
@@ -151,6 +162,38 @@ final class NudgeDesk {
         if let flag = task.priority { notes.append(flag.rawValue) }
         if task.stage != .todo { notes.append(task.stage.label.lowercased()) }
         return Self.line("\(task.text.prefix(160)) | \(notes.joined(separator: ", "))", upTo: 280)
+    }
+
+    // MARK: What needs no model
+
+    /// A to-do that is late or due within two days with no day set for it. Desk can see that by
+    /// itself, and small models get it wrong.
+    func dueWithoutADay(asked: [Nudge], now: Date) -> Nudge? {
+        let today = calendar.today(now: now)
+        for card in openTodos(today) {
+            guard let due = card.task.dueDate, calendar.days(from: today, to: due) <= 2,
+                  card.task.stage != .waiting, card.task.stage != .doing, card.task.plannedDay(today: today) == nil else { continue }
+            if case .day = card.source { continue }
+            let day = max(today, calendar.adding(days: -1, to: due))
+            let action = NudgeAction.plan(task: card.task.id, text: card.task.text, day: day)
+            guard !NudgeRules.wasAsked(action, in: asked, now: now), isNeeded(action, now: now) else { continue }
+            let when = due < today ? "It was due \(calendar.nearDayString(due, today: today))" : "It's due \(calendar.nearDayString(due, today: today))"
+            return Nudge(action: action, why: "\(when), and no day is set for it.", createdAt: now, sources: [.todos])
+        }
+        return nil
+    }
+
+    /// The first idea of the latest screen recaps that wasn't taken up or asked about.
+    func recapIdea(asked: [Nudge], now: Date) -> Nudge? {
+        let today = calendar.today(now: now)
+        for date in [today, calendar.adding(days: -1, to: today)] {
+            for idea in screenDay(date)?.recap?.ideas ?? [] where !idea.isAdded {
+                let action = NudgeAction.todo(text: idea.title, day: today, mail: nil, idea: NudgeIdea(id: idea.id, date: date))
+                guard !NudgeRules.wasAsked(action, in: asked, now: now), isNeeded(action, now: now) else { continue }
+                return Nudge(action: action, why: idea.why, createdAt: now, sources: [.recap])
+            }
+        }
+        return nil
     }
 
     // MARK: Still worth asking?
