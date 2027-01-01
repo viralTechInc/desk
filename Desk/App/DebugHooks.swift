@@ -116,7 +116,7 @@ enum DebugHooks {
             case "seedRecap": model.screen.debugSeed(.sample(on: state.today, calendar: state.calendar))
             case "previewScreenSettings":
                 let host = NSHostingController(rootView: ScreenSettingsView()
-                    .environment(model.screen).environment(model.chat).frame(width: 520, height: 640))
+                    .environment(model.screen).environment(model.chat).frame(width: 520, height: 1100))
                 let w = NSWindow(contentViewController: host)
                 w.title = "Screen preview"
                 w.makeKeyAndOrderFront(nil)
