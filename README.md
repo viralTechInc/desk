@@ -261,8 +261,8 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   By default that's Apple Intelligence or a local model. A cloud model is used only if you pick it
   in Settings, and is then sent the day's log: times, window titles and some of the words.
   - *Never look at*: password apps to start with, plus any you add. Their time is counted without
-    saying which app it was. Private browser windows and password fields are skipped when Desk can
-    tell; that isn't certain, so pause it when it matters (page, footer or menu bar).
+    saying which app it was. A browser window's title is kept only once Desk has read the window
+    and seen no private badge. Reading can miss a badge, so pause it when it matters (page, footer or menu bar).
   - *Where it's kept*: `Screen Recap/`, beside the planner, one file per day. Never in backups,
     Time Machine, *Sync my devices* or a partner's file. Titles and words are forgotten after 14
     days (your choice); times and recaps stay until you delete them.

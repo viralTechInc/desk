@@ -79,6 +79,8 @@ final class ScreenRecorder {
     @ObservationIgnored private var lastRead: (span: UUID, at: Date)?
     @ObservationIgnored private var isReading = false
     @ObservationIgnored private var privateWindows: Set<UInt32> = []
+    /// Browser windows that were read and showed no private badge. Only these have their titles kept.
+    @ObservationIgnored private var openWindows: Set<UInt32> = []
     @ObservationIgnored private var savedAt = Date.distantPast
     @ObservationIgnored private var triedAt: [LocalDate: Date] = [:]
 
@@ -197,7 +199,7 @@ final class ScreenRecorder {
             log.note(nil, at: now)
         } else {
             var clean = glance
-            clean.title = ScreenPrivacy.cleanTitle(glance.title)
+            clean.title = mayKeepTitle(glance) ? ScreenPrivacy.cleanTitle(glance.title) : nil
             log.note(clean, at: now)
             if allowed { readIfDue(glance, now) }
         }
@@ -216,6 +218,12 @@ final class ScreenRecorder {
         privateApps.contains { $0.bundleID == glance.bundleID }
             || glance.window.map(privateWindows.contains) ?? false
             || ScreenPrivacy.isPrivateWindow(title: glance.title, bundleID: glance.bundleID)
+    }
+
+    /// A browser window's title waits until the window has been read and seen not to be private,
+    /// so one that's never read (too quick, Low Power Mode, a password field) leaves no title.
+    private func mayKeepTitle(_ glance: ScreenGlance) -> Bool {
+        !ScreenPrivacy.isBrowser(glance.bundleID) || glance.window.map(openWindows.contains) ?? false
     }
 
     /// Reads a window once it has stayed in front for a moment, then once a minute.
@@ -238,10 +246,14 @@ final class ScreenRecorder {
         // Turned off, paused or made private while it was being read: nothing is kept.
         guard isOn, !isPaused, !isPrivate(glance), let words else { return }
         if ScreenPrivacy.isPrivateWindow(topLines: words.topLines, bundleID: glance.bundleID) {
-            if let window = glance.window { privateWindows.insert(window) }
+            if let window = glance.window {
+                privateWindows.insert(window)
+                openWindows.remove(window)
+            }
             log.makePrivate { $0.id == span || ($0.window != nil && $0.window == glance.window) }
         } else {
             log.add(words.text, to: span)
+            if let window = glance.window { openWindows.insert(window) }
         }
         today.spans = log.spans
     }
@@ -313,6 +325,7 @@ final class ScreenRecorder {
         log = ScreenLog(spans: today.spans)
         lastRead = nil
         privateWindows = []
+        openWindows = []
         forgetOld()
     }
 

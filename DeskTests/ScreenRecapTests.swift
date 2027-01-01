@@ -133,7 +133,7 @@ struct ScreenRecapTests {
         var front: ScreenGlance?
         var idle: TimeInterval = 0
         var watching = false
-        var words = ScreenWords(text: "Words on the page", topLines: [])
+        var words: ScreenWords? = ScreenWords(text: "Words on the page", topLines: [])
         init(now: Date) { self.now = now }
     }
 
@@ -195,6 +195,25 @@ struct ScreenRecapTests {
         mac.front?.title = "Another private page"
         await run(recorder, mac, seconds: 60)
         #expect(recorder.today.spans.allSatisfy { $0.isPrivate })
+    }
+
+    @Test func aBrowserTitleWaitsUntilTheWindowIsSeenNotToBePrivate() async {
+        let mac = FakeMac(now: at(540))
+        mac.front = glance("Safari", "Maybe private", window: 7, bundleID: "com.apple.Safari")
+        mac.words = nil     // nothing could be read: too quick, Low Power Mode, a password field
+        let recorder = recorder(mac)
+        await run(recorder, mac, seconds: 120)
+        #expect(recorder.today.spans.map(\.app) == ["Safari"])
+        #expect(recorder.today.spans.allSatisfy { $0.title == nil })
+
+        mac.words = ScreenWords(text: "An ordinary page", topLines: ["example.com"])
+        await run(recorder, mac, seconds: 120)
+        #expect(recorder.today.spans.last?.title == "Maybe private")
+        // Another window of the same browser starts unproven again.
+        mac.words = nil
+        mac.front = glance("Safari", "Other window", window: 8, bundleID: "com.apple.Safari")
+        await run(recorder, mac, seconds: 60)
+        #expect(!recorder.today.spans.contains { $0.title == "Other window" })
     }
 
     @Test func pausingAndWalkingAwayStopTheClock() async {

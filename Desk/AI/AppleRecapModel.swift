@@ -28,7 +28,7 @@ struct AppleRecapModel: RecapModel {
     private static func generate(_ digest: String) async throws -> RecapDraft {
         let session = LanguageModelSession(instructions: ScreenRecapWriter.system)
         let response = try await session.respond(
-            to: "<log>\n\(digest)\n</log>\n\nWrite the recap of this day in \(ScreenRecapWriter.language).",
+            to: "<log>\n\(digest)\n</log>\n\nThis was my day. Write its recap to me, as “you”, in \(ScreenRecapWriter.language).",
             generating: GeneratedRecap.self, options: GenerationOptions(temperature: 0.3))
         let ideas = response.content.automations.compactMap { ScreenRecapWriter.idea(title: $0.title, why: $0.why, how: $0.how) }
         return RecapDraft(summary: response.content.summary, ideas: ideas)
@@ -38,7 +38,7 @@ struct AppleRecapModel: RecapModel {
 @available(macOS 26, *)
 @Generable
 private struct GeneratedRecap {
-    @Guide(description: "Three to five plain sentences, to “you”, about what the day went to and how it flowed.")
+    @Guide(description: "Three to five plain sentences that start with “You” and speak to the reader, about what the day went to and how it flowed.")
     var summary: String
     @Guide(description: "Repeated work a machine could take over, the biggest time savers first. Empty when nothing repeats.", .maximumCount(4))
     var automations: [GeneratedIdea]

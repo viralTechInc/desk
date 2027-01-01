@@ -23,7 +23,8 @@ enum ScreenPrivacy {
     static let lockScreens: Set<String> = ["com.apple.loginwindow", "com.apple.ScreenSaver.Engine"]
 
     private static let browsers = ["com.apple.Safari", "com.google.Chrome", "org.mozilla.", "com.microsoft.edgemac",
-                                   "com.brave.Browser", "company.thebrowser.", "com.operasoftware.", "com.vivaldi.", "org.chromium."]
+                                   "com.brave.Browser", "company.thebrowser.", "com.operasoftware.", "com.vivaldi.", "org.chromium.",
+                                   "com.duckduckgo.", "com.kagi.", "app.zen-browser.", "ai.perplexity.comet", "com.openai.atlas"]
     private static let titleMarks = ["(incognito)", "private browsing", "inprivate", "navigation privée"]
     private static let badges: Set<String> = ["private", "incognito", "inprivate", "private browsing", "privé", "privée",
                                               "navigation privée"]
