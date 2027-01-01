@@ -87,9 +87,17 @@ struct MemoryLearnSheet: View {
     private func load() {
         chat.reloadProviders()
         let context = context
+        // A meeting's own page in Projects holds the same transcript.
+        let meetingPages = Set(store.meetingRecords().compactMap(\.projectID))
         groups = context.groups().filter { $0.id != "subjects" }.compactMap { group in
             // Projects one by one, so each memory points at its own page.
-            let choices = group.choices.filter { if case .folder = $0.source { false } else { true } }
+            let choices = group.choices.filter {
+                switch $0.source {
+                case .folder: false
+                case .project(let id): !meetingPages.contains(id)
+                default: true
+                }
+            }
             return choices.isEmpty ? nil : .init(id: group.id, title: group.title, symbol: group.symbol, choices: choices)
         }
         let keys = (try? memory.store.readKeys()) ?? []

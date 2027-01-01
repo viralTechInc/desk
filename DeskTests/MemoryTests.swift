@@ -103,7 +103,7 @@ struct MemorySearchTests {
         fact("Runs on Tuesday mornings.", "Health"), fact("Charges by project, never by the hour.", "Work"),
         fact("Réunion d'équipe chaque lundi.", "Work"),
     ]
-    private let wordsOnly = MemorySearch(meaning: { _, texts in texts.map { _ in nil } })
+    private let wordsOnly = MemorySearch()
 
     @Test func findsByWordsInOtherFormsAndWithoutAccents() {
         #expect(wordsOnly.recall(for: "When is Anne's birthday?", in: facts).map(\.text) == [facts[0].text])
@@ -113,16 +113,13 @@ struct MemorySearchTests {
         #expect(wordsOnly.recall(for: "ok and what about it?", in: facts).isEmpty)
     }
 
-    @Test func meaningFindsWhatWordsMiss() {
-        let search = MemorySearch(meaning: { _, texts in texts.map { $0.contains("peanuts") ? 0.7 : 1.3 } })
-        #expect(search.recall(for: "What should I cook tonight?", in: facts).map(\.text) == ["Allergic to peanuts."])
+    @Test func aGeneralQuestionBringsUpNothing() {
+        let deep = [fact("Prefers mornings for deep work.", "Preferences")]
+        #expect(wordsOnly.recall(for: "Explain how TCP works", in: deep).isEmpty)
     }
 
-    /// The system's own embeddings, with the thresholds as shipped.
-    @Test func theBuiltInEmbeddingsSeparateFitFromMisfit() throws {
-        let distances = MemoryMeaning.distances("What food should I avoid cooking?", ["Allergic to peanuts.", "Charges by project, never by the hour."])
-        guard let food = distances[0], let money = distances[1] else { return }   // not on this system
-        #expect(food < money, "food \(food), money \(money)")
+    @Test func severalGuessedWordsFindTheAllergy() {
+        #expect(wordsOnly.rank("food diet allergy vegetarian", in: facts).first?.fact.text == "Allergic to peanuts.")
     }
 
     @Test func recallStaysSmall() {
@@ -205,6 +202,27 @@ struct MemoryChatTests {
         chat.usesMemory = false
         chat.access = .pickedOnly
         #expect(chat.usesMemory)
+    }
+
+    /// The dinner question: the model finds the allergy itself, only when memory is on.
+    @Test func theModelCanLookUpMemoryOnlyWhenTurnedOn() async throws {
+        let library = try tempLibrary()
+        try MemoryStore(root: library.root).add("Allergic to peanuts.", subject: "Health", source: MemorySource(.person))
+        for access in ChatAccess.allCases {
+            let script = ScriptedProvider(replies: [
+                ScriptedProvider.call([ToolCall(id: "1", name: "memory_search", arguments: ["query": "food allergy"])]), ScriptedProvider.say("No peanuts then."),
+            ])
+            let on = try DeskAssistant.makeSession(provider: script, store: nil, library: library, access: access, memory: true, approver: nil)
+            _ = try await on.send("What should I cook?")
+            let answer = try #require(script.requests.last?.messages.last?.content.first)
+            guard case .toolResult(let result) = answer else { Issue.record("no result"); continue }
+            #expect(result.text.contains("Allergic to peanuts."))
+
+            let quiet = ScriptedProvider(replies: [ScriptedProvider.say("ok")])
+            let off = try DeskAssistant.makeSession(provider: quiet, store: try TestSupport.store(), library: library, access: access, memory: false, approver: nil)
+            _ = try await off.send("hi")
+            #expect(quiet.requests.first?.tools.map(\.name).filter { $0.hasPrefix("memory_") } == ["memory_remember"])
+        }
     }
 
     @Test func aSubjectCanBePicked() throws {

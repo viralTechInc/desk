@@ -85,7 +85,9 @@ struct AssistantView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Chat with your model about anything, or send it something to put on your calendar or your to-dos. To give it something from your Desk, pick it on the left.")
                     .foregroundStyle(.secondary)
-                Text("Only your messages and the items you pick are sent. Nothing else leaves Desk.")
+                Text(model.usesMemory
+                     ? "Your messages, the items you pick and what the model looks up in your memory are sent. Nothing else leaves Desk."
+                     : "Only your messages and the items you pick are sent. Nothing else leaves Desk.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }

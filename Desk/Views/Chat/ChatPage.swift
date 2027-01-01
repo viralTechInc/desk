@@ -61,7 +61,7 @@ private struct ChatSourcesPanel: View {
                     .toggleStyle(.checkbox)
                     .padding(.top, 2)
                     .accessibilityIdentifier("chat.memory")
-                Text("Desk finds the memories that fit each message and sends only those. They show above the message field first.")
+                Text("Memories that share words with your message go along; you see them first. The model can also look up others, and the chat shows each time it does.")
                     .font(Theme.caption)
                     .foregroundStyle(Theme.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -262,7 +262,7 @@ private struct SharingBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.inkMuted)
-            .help("Leave this memory out of this chat")
+            .help("Don’t send this along")
             .accessibilityLabel("Leave out")
         }
         .font(.system(size: 12))
@@ -322,7 +322,9 @@ private struct SharingPreview: View {
                     .foregroundStyle(.secondary)
             }
             Text(chat.access == .pickedOnly
-                 ? "Nothing else from your Desk is sent: the model has no way to open other items, your memory or your calendar."
+                 ? (chat.usesMemory
+                    ? "The model can also look up more of your memory during the chat. Turn off “Use my memory” to prevent that. It has no way to open other items or your calendar."
+                    : "Nothing else from your Desk is sent: the model has no way to open other items, your memory or your calendar.")
                  : "\(chat.access.label): the model can also open items on its own during the chat, connected mail and meetings included. Choose “Only what I pick” to prevent that.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

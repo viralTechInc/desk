@@ -190,7 +190,7 @@ public enum AssistantPrompt {
             Answer in the person's language, briefly, in plain sentences. After using tools, say what you did and where.
 
             \(keepingMemory)
-            - Look things up with memory_search before you say you don't know something about them. When a fact changed, use memory_update, if you have it, instead of adding a second one.
+            - When a fact changed, use memory_update, if you have it, instead of adding a second one.
 
             \(usingMemory)
             """
@@ -229,10 +229,16 @@ public enum AssistantPrompt {
 
     /// For a chat where the model sees only the messages and what the person chose to share in
     /// them. Its possible tools add events, to-dos and memories and show it nothing.
-    public static func chat(personName: String? = nil, canAdd: Bool = false) -> String {
-        let reach = canAdd
-            ? "In this chat you can add events to their calendar, to-dos to their board and facts to Desk's memory, and nothing else: you cannot open or see anything in Desk yourself, including their mail and what is already on the calendar, the board or in memory."
-            : "This is a plain chat: you have no tools and cannot open anything in Desk yourself."
+    public static func chat(personName: String? = nil, canAdd: Bool = false, canRecall: Bool = false) -> String {
+        let adds = "add events to their calendar, to-dos to their board and facts to Desk's memory"
+        let looksUp = "look up what Desk's memory holds about them"
+        let blind = "you cannot open or see anything else in Desk yourself, including their mail and what is already on the calendar or the board"
+        let reach = switch (canAdd, canRecall) {
+        case (true, true): "In this chat you can \(adds), and \(looksUp). That is all: \(blind)."
+        case (true, false): "In this chat you can \(adds), and nothing else: \(blind), or in memory."
+        case (false, true): "In this chat you can \(looksUp), and nothing else: \(blind)."
+        case (false, false): "This is a plain chat: you have no tools and cannot open anything in Desk yourself."
+        }
         return """
         You are the assistant inside Desk, \(personName.map { "\($0)'s" } ?? "the person's") private planner and notebook. \(reach)
 
@@ -243,6 +249,7 @@ public enum AssistantPrompt {
         Answer in the person's language, briefly, in plain sentences.
 
         \(usingMemory)
-        """ + (canAdd ? "\n\n" + [addingEvents, addingTodos, keepingMemory].joined(separator: "\n\n") : "")
+        """ + (canRecall ? "\n\n" + searchingMemory : "")
+            + (canAdd ? "\n\n" + [addingEvents, addingTodos, keepingMemory].joined(separator: "\n\n") : "")
     }
 }

@@ -91,7 +91,7 @@ enum DeskAgentCommand {
             FileHandle.standardError.write(Data(question.utf8))
             return (readLine() ?? "").lowercased().hasPrefix("y")
         }
-        let session = AgentSession(provider: provider, system: AssistantPrompt.system(), tools: workspace.tools(canSeeImages: provider.info.supportsImages),
+        let session = AgentSession(provider: provider, system: AssistantPrompt.system(extra: AssistantPrompt.searchingMemory), tools: workspace.tools(canSeeImages: provider.info.supportsImages),
                                    options: options, approver: approver)
         let where_ = provider.info.isLocal ? "on your own machine" : "sent to \(provider.info.name)"
         log("desk-agent · \(provider.info.name) · \(provider.info.model) · library \(library.path) · requests are \(where_)")
