@@ -27,6 +27,9 @@ organize life; a daily notebook to organize the mind.
 - **Voice** — press both ⌘ keys in any app, talk, and your words are pasted where you're typing.
   Record a meeting and Desk saves a transcript of you and the other people on the call. All
   speech is turned into text on this Mac.
+- **Screen recap** — off until you turn it on. Desk notes which window is in front through the
+  day and, in the evening, tells you where your time went and what could be automated. It stays
+  on this Mac, with a pause button and a list of apps it never looks at.
 
 **On the iPhone** (a younger, smaller app; see [Desk for iPhone](#desk-for-iphone))
 
@@ -182,6 +185,7 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
 | D / W / M | Day / Week / Month (Month is also ⇧⌘M) |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | Day / Week / Projects / Inbox / Meetings (also in the sidebar; ⌃⌘S hides it) |
 | ⌘7 | To-dos: every list on one board |
+| ⌘9 | Screen recap |
 | ⇧⌘N / ⌥⌘N | New project / new folder |
 | ⌘C / ⌘V / ⌘X | Copy / paste / cut the selected block (text fields keep the usual meaning) |
 | ⇧⌘R | Weekly review |
@@ -249,6 +253,20 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   [docs/harness.md](docs/harness.md). A meeting's page has **Find Action Items**, and a meeting
   with the copilot looks by itself when it ends. It only suggests: tick, reword, date and file
   the items, then *Add to To-dos*. Suggestions not added are gone when Desk quits.
+- **Screen recap (⌘9)**: turn it on from its page or Settings → Screen. Every 10 seconds Desk notes
+  the app and window in front; once a minute it takes a picture of that one window, reads the
+  words in it on this Mac and throws the picture away. Time with no keyboard or mouse for five
+  minutes isn't counted, unless a video or call is keeping the display on. At 18:00 (your choice)
+  a model writes the recap: a summary and ideas to automate, each one click from your to-dos.
+  By default that's Apple Intelligence or a local model. A cloud model is used only if you pick it
+  in Settings, and is then sent the day's log: times, window titles and some of the words.
+  - *Never look at*: password apps to start with, plus any you add. Their time is counted without
+    saying which app it was. Private browser windows and password fields are skipped when Desk can
+    tell; that isn't certain, so pause it when it matters (page, footer or menu bar).
+  - *Where it's kept*: `Screen Recap/`, beside the planner, one file per day. Never in backups,
+    Time Machine, *Sync my devices* or a partner's file. Titles and words are forgotten after 14
+    days (your choice); times and recaps stay until you delete them.
+  - It needs Screen & System Audio Recording, like meetings, and works only while Desk is open.
 - **Projects (⌘3)**: the sidebar lists top-level projects, then each folder with its projects.
   A project page has a title, a task list (same editor as the brain dump, including Find Tasks
   on Macs with Apple Intelligence) and notes. Right-click a project to move it to a folder or
@@ -643,6 +661,10 @@ Desk/
                token refresh) and FakeGmailService (DEBUG, in-memory Gmail for tests and
                screenshots), MIMEParser + HTMLSanitizer, MailCache (SQLite + FTS5, Mail.sqlite),
                MailStore (accounts, sync, polling, filing; what the views observe)
+  Screen/      the screen recap: ScreenRecorder (the clock, pausing, when to write; what the views
+               observe), ScreenEyes (front window, ScreenCaptureKit + Vision), ScreenDay (glances
+               into stretches of time), ScreenPrivacy, ScreenStats, ScreenRecapWriter (what the
+               model is sent and how its answer is read), ScreenArchive (files)
   Views/       RootView + toolbar, Day (DayView, NotebookPanel, PlainTextView), Week,
                Board (BoardView: the To-dos Kanban; its rules are in Domain/TaskBoard),
                Projects (ProjectsView: sidebar of folders + project page),

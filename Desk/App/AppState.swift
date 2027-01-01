@@ -2,7 +2,7 @@ import SwiftUI
 import Observation
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case day, week, month, board, projects, inbox, meetings, chat
+    case day, week, month, board, projects, inbox, meetings, chat, recap
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -14,6 +14,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .inbox: "Inbox"
         case .meetings: "Meetings"
         case .chat: "Chat"
+        case .recap: "Screen recap"
         }
     }
     var symbol: String {
@@ -26,14 +27,15 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .inbox: "tray"
         case .meetings: "waveform"
         case .chat: "bubble.left.and.bubble.right"
+        case .recap: "chart.bar.xaxis"
         }
     }
-    /// Pages tied to a date (previous / next move through time).
-    var isDated: Bool { stepName != nil }
-    /// What previous / next moves by on a dated page.
+    /// Planner pages tied to a date, which a partner's desk has too.
+    var isDated: Bool { stepName != nil && self != .recap }
+    /// What previous / next moves by, on a page that moves through time.
     var stepName: String? {
         switch self {
-        case .day: "day"
+        case .day, .recap: "day"
         case .week: "week"
         case .month: "month"
         case .board, .projects, .inbox, .meetings, .chat: nil
@@ -211,7 +213,7 @@ final class AppState {
 
     private func step(_ n: Int) {
         switch viewMode {
-        case .day: select(calendar.adding(days: n, to: selectedDate))
+        case .day, .recap: select(calendar.adding(days: n, to: selectedDate))
         case .week: select(calendar.adding(weeks: n, to: selectedDate))
         case .month: select(calendar.adding(months: n, to: selectedDate))
         case .board, .projects, .inbox, .meetings, .chat: break

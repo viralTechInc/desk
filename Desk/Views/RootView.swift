@@ -22,6 +22,9 @@ struct RootView: View {
                 if appState.viewMode == .chat {
                     // Chat is mine; what it sends is only what I pick.
                     ChatPage()
+                } else if appState.viewMode == .recap {
+                    // What was on my screen is mine alone; it never leaves this Mac by itself.
+                    ScreenRecapPage()
                 } else if appState.viewMode == .meetings {
                     // Transcripts are mine too; they never travel to a partner.
                     MeetingsPage()
@@ -41,7 +44,7 @@ struct RootView: View {
                     case .day: DayView()
                     case .week: WeekView()
                     case .month: MonthView()
-                    case .board, .projects, .inbox, .meetings, .chat: EmptyView()
+                    case .board, .projects, .inbox, .meetings, .chat, .recap: EmptyView()
                     }
                 }
             }
@@ -135,6 +138,7 @@ private struct RootLifecycle: ViewModifier {
     @Environment(AppSettings.self) private var settings
     @Environment(SharingService.self) private var sharing
     @Environment(DeviceSync.self) private var sync
+    @Environment(ScreenRecorder.self) private var screen
     @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
@@ -168,6 +172,7 @@ private struct RootLifecycle: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in appState.refreshToday() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 store.flush()
+                screen.save()
                 sharing.publishNow()
                 // Write this Mac's last changes for the other devices; reading can wait for the next launch.
                 sync.syncBlocking(readPeers: false)
@@ -254,6 +259,8 @@ struct FooterBar: View {
 
             SaveIndicator(state: store.saveState)
                 .frame(minWidth: 90, alignment: .trailing)
+
+            ScreenFooterControl()
 
             if VoiceController.isSupported {
                 VoiceFooterControls()
