@@ -38,19 +38,19 @@ struct AppleRecapModel: RecapModel {
 @available(macOS 26, *)
 @Generable
 private struct GeneratedRecap {
-    @Guide(description: "Three to five plain sentences that start with “You” and speak to the reader, about what the day went to and how it flowed.")
+    @Guide(description: "Three to five plain sentences that start with “You” and speak to the reader, about what the day went to, in order: the work with the most time first, then what was repeated.")
     var summary: String
-    @Guide(description: "Repeated work a machine could take over, the biggest time savers first. Empty when nothing repeats.", .maximumCount(4))
+    @Guide(description: "Repeated work a machine could take over, the biggest time savers first, each about different work. One good idea is enough. Empty when nothing repeats.", .maximumCount(4))
     var automations: [GeneratedIdea]
 }
 
 @available(macOS 26, *)
 @Generable
 private struct GeneratedIdea {
-    @Guide(description: "One short line starting with a verb")
+    @Guide(description: "One short line starting with a verb, naming the page or file it takes care of")
     var title: String
-    @Guide(description: "What in the log shows it, naming the apps or pages")
+    @Guide(description: "What in the log shows it, naming the apps or pages, with a number of times copied from the log")
     var why: String
-    @Guide(description: "One or two sentences on how to set it up")
+    @Guide(description: "One or two sentences on what to set up so the two apps or pages stay up to date without opening them by hand")
     var how: String
 }
