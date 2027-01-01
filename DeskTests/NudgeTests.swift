@@ -148,6 +148,18 @@ struct NudgeTests {
         #expect(event("", "at 14:00") == nil)
     }
 
+    // MARK: The on-device model
+
+    @Test func deskWordsTheToDoAndSkipsAutomaticMail() {
+        let line = "- M1 from Priya Nair ‹priya@example.com›, 2026-11-03: Launch date? | Which day?"
+        #expect(AppleNudgeModel.todo(answering: "Launch date?", in: line) == "Answer Priya Nair: Launch date?")
+        #expect(AppleNudgeModel.todo(answering: "Hi", in: "- M1 from lee@example.com, 2026-11-03: Hi | ") == "Answer lee@example.com: Hi")
+        #expect(!AppleNudgeModel.isAutomatic(line))
+        for words in ["from Bank ‹no-reply@example.com›", "from Shop ‹hi@example.com› | Unsubscribe here", "Pour vous désabonner", "Not for you? Reply STOP"] {
+            #expect(AppleNudgeModel.isAutomatic(words), "\(words)")
+        }
+    }
+
     // MARK: What Desk sees by itself
 
     @Test func aDeadlineWithNoDayNeedsNoModel() async throws {

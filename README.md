@@ -281,8 +281,8 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   - *What it reads*: the next 7 days of your calendar, open to-dos, unread mail (sender, subject,
     first line), memories, and the written screen recap of today and yesterday. Untick any of them;
     *Show What It Read* shows the exact text of the last check.
-  - *Who reads it*: Apple Intelligence or a local model. Apple's small model is only given mail, one
-    message at a time; Desk itself spots to-dos due within two days with no day set, and offers the
+  - *Who reads it*: Apple Intelligence or a local model. Apple's small model is only asked
+    whether someone is waiting for an answer, one email at a time, and Desk words the to-do; Desk itself spots to-dos due within two days with no day set, and offers the
     recap's ideas. Other models read everything ticked. A cloud model is used only if you pick it
     on the page, and the recap is left out unless the same model is picked in Settings → Screen.
   - *Where it's kept*: `Suggestions/`, beside the planner. Never in backups, Time Machine, *Sync my

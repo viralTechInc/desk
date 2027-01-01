@@ -149,7 +149,7 @@ struct NudgesPage: View {
             switch source {
             case .todos: return "Desk itself looks for ones due within two days that have no day set."
             case .recap: return "Desk offers the recap's ideas to automate, as written."
-            case .calendar, .memory: return "Not used with Apple Intelligence on this Mac, which only does mail well. Another model reads this too."
+            case .calendar, .memory: return "Not read by Apple Intelligence on this Mac, which only spots emails waiting for an answer. Another model reads this too."
             case .mail: break
             }
         }
