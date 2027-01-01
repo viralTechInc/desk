@@ -181,7 +181,7 @@ xcodebuild -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' te
 | J / K | Previous / next day (or week / month in those views) |
 | D / W / M | Day / Week / Month (Month is also ⇧⌘M) |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | Day / Week / Projects / Inbox / Meetings (also in the sidebar; ⌃⌘S hides it) |
-| ⌘7 | To-dos: every list on one board |
+| ⌘7 / ⌘8 | To-dos: every list on one board / Memory |
 | ⇧⌘N / ⌥⌘N | New project / new folder |
 | ⌘C / ⌘V / ⌘X | Copy / paste / cut the selected block (text fields keep the usual meaning) |
 | ⇧⌘R | Weekly review |
@@ -249,6 +249,9 @@ Letter shortcuts only fire when you are not typing in a text field. The menu bar
   [docs/harness.md](docs/harness.md). A meeting's page has **Find Action Items**, and a meeting
   with the copilot looks by itself when it ends. It only suggests: tick, reword, date and file
   the items, then *Add to To-dos*. Suggestions not added are gone when Desk quits.
+- **Memory (⌘8)**: what Desk knows about you, by subject, with where each fact came from. Correct,
+  move or forget any of it, or have a model suggest facts from your projects and meetings. Chat can
+  look up the ones that fit a message; see "Memory" in [docs/harness.md](docs/harness.md).
 - **Projects (⌘3)**: the sidebar lists top-level projects, then each folder with its projects.
   A project page has a title, a task list (same editor as the brain dump, including Find Tasks
   on Macs with Apple Intelligence) and notes. Right-click a project to move it to a folder or
@@ -557,8 +560,8 @@ compiles the apps' own `SyncEngine` and records, so it merges exactly as they do
 `Desk/Harness/` is a model harness shared by the Mac app, the iPhone app and the `desk-agent`
 command line: one `ModelProvider` interface with Claude (`claude-opus-5-5` by default), OpenAI
 and any OpenAI-compatible server (Ollama, LM Studio, llama.cpp), and an agent loop whose tools
-make folders, write and sort notes, look at images, keep facts about you in
-`Memory/About me.md`, and file things into Projects. Deleting asks first and only moves to a
+make folders, write and sort notes, look at images, keep and look up facts about you (the
+Memory page), and file things into Projects. Deleting asks first and only moves to a
 trash folder. See [docs/harness.md](docs/harness.md).
 
 ## Desk for iPhone

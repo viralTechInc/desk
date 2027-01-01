@@ -1,13 +1,13 @@
 import Foundation
 
 /// Something the person chose to share with the model in a chat: a project, a whole project
-/// folder, a meeting transcript, or a file from the Desk Library (About me, memory notes,
-/// imports). Nothing else leaves Desk unless the chat's access lets the model look.
+/// folder, a meeting transcript, a subject of the memory, or a file from the Desk Library. Nothing else leaves Desk unless the chat's access lets the model look.
 enum ChatSource: Hashable, Codable, Sendable {
     case project(UUID)
     case folder(UUID)
     case meeting(UUID)
     case file(String)   // a path inside the library
+    case memory(String) // a subject of Desk's memory
 }
 
 /// One chosen source, written out as the model will read it.
@@ -44,9 +44,9 @@ enum ChatAccess: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var detail: String {
         switch self {
-        case .pickedOnly: "The model sees your messages and the items you pick, nothing else. It can add events to your calendar and to-dos to your board."
-        case .canLook: "It may also read your Projects, to-dos, calendar, meeting transcripts, Desk Library and connected mail on its own; what it reads is sent to the model you chose. It can add events and to-dos, and changes nothing else."
-        case .canOrganize: "It may read all of that, mail included, and also file and write notes, change to-dos and add events; what it reads is sent to the model you chose. It asks before deleting or overwriting. Mail is only ever read."
+        case .pickedOnly: "The model sees your messages and the items you pick, nothing else. It can add events to your calendar, to-dos to your board and things you tell it to your memory."
+        case .canLook: "It may also read your memory, Projects, to-dos, calendar, meeting transcripts, Desk Library and connected mail on its own; what it reads is sent to the model you chose. It can add events, to-dos and memories, and changes nothing else."
+        case .canOrganize: "It may read all of that, mail included, and also file and write notes, change to-dos and memories, and add events; what it reads is sent to the model you chose. It asks before deleting or overwriting. Mail is only ever read."
         }
     }
 
@@ -67,6 +67,8 @@ struct ChatContext {
 
     let store: PlannerStore?
     let library: LibraryWorkspace
+
+    private var memories: MemoryStore { MemoryStore(root: library.root) }
 
     struct Choice: Identifiable, Hashable {
         let source: ChatSource
@@ -90,6 +92,11 @@ struct ChatContext {
         func keep(_ c: Choice) -> Bool {
             q.isEmpty || c.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
+
+        let subjects = ((try? memories.subjects()) ?? []).map {
+            Choice(source: .memory($0.name), title: $0.name, detail: $0.count == 1 ? "1 memory" : "\($0.count) memories")
+        }.filter(keep)
+        if !subjects.isEmpty { groups.append(ChoiceGroup(id: "subjects", title: "Memory", symbol: "brain", choices: subjects)) }
 
         let memory = libraryFiles(under: LibraryWorkspace.memoryFolder)
         let me = memory.filter(keep)
@@ -158,6 +165,9 @@ struct ChatContext {
         case .meeting(let id):
             guard let m = store?.meetingRecords().first(where: { $0.id == id }) else { return nil }
             return make(source, title: m.title.isEmpty ? "Meeting" : m.title, kind: "Meeting transcript", text: m.projectNotes)
+        case .memory(let subject):
+            guard let facts = try? memories.facts(in: subject), !facts.isEmpty else { return nil }
+            return make(source, title: subject, kind: "Memories", text: MemoryStore.text(facts))
         case .file(let path):
             guard let url = try? library.url(for: path), let data = try? Data(contentsOf: url) else { return nil }
             let text = String(decoding: data, as: UTF8.self)

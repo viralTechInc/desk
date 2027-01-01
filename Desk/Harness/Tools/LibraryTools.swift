@@ -1,8 +1,8 @@
 import Foundation
 
 /// The person's library: an ordinary folder of folders, Markdown notes and images that the
-/// assistant may read and organize (imports land in `Inbox/`, facts it keeps go to
-/// `Memory/`). Every path a tool takes is relative to the root and cannot leave it.
+/// assistant may read and organize (imports land in `Inbox/`; `Memory/` holds notes about the
+/// person, while the facts it keeps are in `MemoryStore`). Every path a tool takes is relative to the root and cannot leave it.
 /// Deleting moves things to `.trash/` inside the library, never out of existence.
 public struct LibraryWorkspace: Sendable {
     public let root: URL
@@ -30,6 +30,8 @@ public struct LibraryWorkspace: Sendable {
         if cleaned.isEmpty || cleaned == "." { return root }
         let parts = cleaned.split(separator: "/", omittingEmptySubsequences: true)
         guard !parts.contains("..") else { throw ToolFailure("Paths cannot go above the library: \(path)") }
+        // Compared without case, like the disk does.
+        guard !parts.contains(where: { $0.lowercased() == MemoryStore.folder }) else { throw ToolFailure("Memories are reached with the memory_ tools, not as files.") }
         let url = root.appendingPathComponent(cleaned).standardizedFileURL
         guard url.path == root.path || url.path.hasPrefix(root.path + "/") else {
             throw ToolFailure("That path is outside the library: \(path)")
@@ -55,9 +57,11 @@ public struct LibraryWorkspace: Sendable {
 
     // MARK: - Tools
 
-    /// The library tools. `canSeeImages`: offer view_image only to models that read images.
-    public func tools(canSeeImages: Bool = true, now: @escaping @Sendable () -> Date = { Date() }) -> [any HarnessTool] {
-        var tools: [any HarnessTool] = [list, read, search, createFolder, writeNote, move, remember(now: now), delete]
+    /// The library and memory tools. `canSeeImages`: offer view_image only to models that read
+    /// images. `chatName`: the model's name, kept with what it remembers.
+    public func tools(canSeeImages: Bool = true, chatName: String? = nil, now: @escaping @Sendable () -> Date = { Date() }) -> [any HarnessTool] {
+        var tools: [any HarnessTool] = [list, read, search, createFolder, writeNote, move, delete]
+        tools += MemoryStore(root: root).tools(chatName: chatName, now: now)
         if canSeeImages { tools.append(viewImage) }
         return tools
     }
@@ -65,7 +69,7 @@ public struct LibraryWorkspace: Sendable {
     var list: FunctionTool {
         FunctionTool(
             name: "library_list",
-            description: "List what is in a folder of the person's library (folders first, then files with their size). Start here; the root holds Inbox (new imports waiting to be sorted) and Memory (what you keep about the person).",
+            description: "List what is in a folder of the person's library (folders first, then files with their size). Start here; the root holds Inbox (new imports waiting to be sorted) and Memory (notes about the person; single facts are in the memory_ tools).",
             effect: .read,
             schema: ToolSchema.object([
                 .string("path", "Folder inside the library; empty for the root."),
@@ -249,42 +253,6 @@ public struct LibraryWorkspace: Sendable {
             try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: from, to: to)
             return ToolOutput("Moved \(self.relativePath(from)) → \(self.relativePath(to)).")
-        }
-    }
-
-    func remember(now: @escaping @Sendable () -> Date) -> FunctionTool {
-        FunctionTool(
-            name: "memory_remember",
-            description: "Keep a lasting fact about the person (preferences, people, projects, routines, important dates) in Memory/About me.md, so later conversations know it. One short sentence per fact; check library_read on that note first to avoid repeats.",
-            effect: .write,
-            schema: ToolSchema.object([
-                .string("fact", "The fact, in one sentence.", required: true),
-                .string("topic", "A heading to file it under, e.g. People, Work, Health, Preferences."),
-            ])
-        ) { args in
-            let fact = try args.require("fact").trimmingCharacters(in: .whitespacesAndNewlines)
-            let topic = (args.string("topic") ?? "General").trimmingCharacters(in: .whitespacesAndNewlines)
-            let url = try self.url(for: Self.memoryNote)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            var text = (try? String(contentsOf: url, encoding: .utf8)) ?? "# About me\n"
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "yyyy-MM-dd"
-            let line = "- \(fact) (\(formatter.string(from: now())))"
-            let heading = "## \(topic.isEmpty ? "General" : topic)"
-            if let range = text.range(of: heading + "\n") {
-                // Insert at the end of that section: before the next heading, or at the end.
-                let rest = text[range.upperBound...]
-                let insertAt = rest.range(of: "\n## ")?.lowerBound ?? text.endIndex
-                let before = text[..<insertAt]
-                let needsBreak = !before.hasSuffix("\n")
-                text.insert(contentsOf: (needsBreak ? "\n" : "") + line + "\n", at: insertAt)
-            } else {
-                if !text.hasSuffix("\n") { text += "\n" }
-                text += "\n\(heading)\n\(line)\n"
-            }
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            return ToolOutput("Remembered under \(topic).")
         }
     }
 

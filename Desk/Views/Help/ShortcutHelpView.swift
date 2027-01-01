@@ -6,7 +6,7 @@ struct ShortcutHelpView: View {
     private let groups: [(String, [(String, String)])] = [
         ("Navigate", [
             ("T", "Today"), ("N", "Tomorrow"), ("J  /  K", "Previous / next day, week or month"),
-            ("D  /  W  /  M", "Day / Week / Month view"), ("⌘3  /  ⌘4  /  ⌘5", "Projects / Inbox / Meetings"), ("⌘7", "To-dos: every list on one board"), ("⌃⌘S", "Show / hide the sidebar"),
+            ("D  /  W  /  M", "Day / Week / Month view"), ("⌘3  /  ⌘4  /  ⌘5", "Projects / Inbox / Meetings"), ("⌘7  /  ⌘8", "To-dos: every list on one board / Memory"), ("⌃⌘S", "Show / hide the sidebar"),
         ]),
         ("Write", [
             ("B", "Focus brain dump"), ("P", "Focus first priority"),

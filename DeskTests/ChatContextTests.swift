@@ -96,7 +96,7 @@ struct ChatContextTests {
 
     @Test func everyAccessCanAddEventsUnlessReadOnly() async throws {
         let closed = try await toolNames(.pickedOnly)
-        #expect(closed == ["calendar_add", "todos_add"])
+        #expect(closed == ["calendar_add", "memory_remember", "todos_add"])
         let closedReadOnly = try await toolNames(.pickedOnly, approval: .readOnly)
         #expect(closedReadOnly.isEmpty)
         let looking = try await toolNames(.canLook)
@@ -105,13 +105,16 @@ struct ChatContextTests {
         #expect(!looking.contains("projects_create"))
         #expect(looking.contains("todos_add") && looking.contains("todos_list"))
         #expect(!looking.contains("todos_update"))
+        #expect(looking.contains("memory_search") && looking.contains("memory_remember"))
+        #expect(!looking.contains("memory_update") && !looking.contains("memory_forget"))
         let readOnly = try await toolNames(.canOrganize, approval: .readOnly)
         #expect(!readOnly.contains("calendar_add"))
-        #expect(!readOnly.contains("todos_add"))
+        #expect(!readOnly.contains("todos_add") && !readOnly.contains("memory_remember"))
         let organizing = try await toolNames(.canOrganize)
         #expect(organizing.contains("projects_create"))
         #expect(organizing.contains("calendar_add"))
         #expect(organizing.contains("todos_update"))
+        #expect(organizing.filter { $0 == "memory_remember" }.count == 1)
         // Mail and meetings are for the Chat page, which passes them in.
         #expect(!organizing.contains { $0.hasPrefix("mail_") || $0.hasPrefix("meetings_") })
     }

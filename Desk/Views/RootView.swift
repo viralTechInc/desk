@@ -22,6 +22,9 @@ struct RootView: View {
                 if appState.viewMode == .chat {
                     // Chat is mine; what it sends is only what I pick.
                     ChatPage()
+                } else if appState.viewMode == .memory {
+                    // What Desk knows about me; never a partner's to see.
+                    MemoryView()
                 } else if appState.viewMode == .meetings {
                     // Transcripts are mine too; they never travel to a partner.
                     MeetingsPage()
@@ -41,7 +44,7 @@ struct RootView: View {
                     case .day: DayView()
                     case .week: WeekView()
                     case .month: MonthView()
-                    case .board, .projects, .inbox, .meetings, .chat: EmptyView()
+                    case .board, .projects, .inbox, .meetings, .memory, .chat: EmptyView()
                     }
                 }
             }

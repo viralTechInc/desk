@@ -18,6 +18,8 @@ final class AppModel {
     let assistant: AssistantModel
     /// The Chat page's conversation: its own access and picked items, the same models.
     let chat: AssistantModel
+    /// What Desk knows about its owner, for the Memory page.
+    let memory: MemoryModel
     let startupError: String?
 
     init() {
@@ -88,6 +90,10 @@ final class AppModel {
         self.voice = VoiceController(store: store, settings: settings, appState: appState, calendarService: calendarService)
         self.assistant = AssistantModel(store: store)
         self.chat = AssistantModel(store: store, chatKey: "chat")
+        let library = LibraryWorkspace(root: DeskAssistant.defaultLibraryURL())
+        // Facts from the “About me” note of earlier versions; the note stays if this fails.
+        try? MemoryStore(root: library.root).adoptNote(of: library)
+        self.memory = MemoryModel(store: MemoryStore(root: library.root))
         chat.mail = mail
         self.startupError = startupError
         // The meeting copilot talks to the model chosen on the Chat page.
@@ -198,6 +204,7 @@ struct DeskApp: App {
                 .environment(model.mail)
                 .environment(model.voice)
                 .environment(model.chat)
+                .environment(model.memory)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear {
                     if let err = model.startupError {

@@ -78,7 +78,10 @@ enum DeskAgentCommand {
         let provider = ProviderFactory.make(config, apiKey: key)
 
         let workspace = LibraryWorkspace(root: library)
-        do { try workspace.prepare() } catch { fail("Cannot use \(library.path): \(error.localizedDescription)") }
+        do {
+            try workspace.prepare()
+            try MemoryStore(root: workspace.root).adoptNote(of: workspace)
+        } catch { fail("Cannot use \(library.path): \(error.localizedDescription)") }
         if options.effort != nil, kind != .anthropic { options.effort = nil }
 
         let allowAll = autoApprove

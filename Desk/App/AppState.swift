@@ -2,7 +2,7 @@ import SwiftUI
 import Observation
 
 enum ViewMode: String, CaseIterable, Identifiable {
-    case day, week, month, board, projects, inbox, meetings, chat
+    case day, week, month, board, projects, inbox, meetings, memory, chat
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -13,6 +13,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .projects: "Projects"
         case .inbox: "Inbox"
         case .meetings: "Meetings"
+        case .memory: "Memory"
         case .chat: "Chat"
         }
     }
@@ -25,6 +26,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .projects: "folder"
         case .inbox: "tray"
         case .meetings: "waveform"
+        case .memory: "brain"
         case .chat: "bubble.left.and.bubble.right"
         }
     }
@@ -36,7 +38,7 @@ enum ViewMode: String, CaseIterable, Identifiable {
         case .day: "day"
         case .week: "week"
         case .month: "month"
-        case .board, .projects, .inbox, .meetings, .chat: nil
+        case .board, .projects, .inbox, .meetings, .memory, .chat: nil
         }
     }
 }
@@ -214,7 +216,7 @@ final class AppState {
         case .day: select(calendar.adding(days: n, to: selectedDate))
         case .week: select(calendar.adding(weeks: n, to: selectedDate))
         case .month: select(calendar.adding(months: n, to: selectedDate))
-        case .board, .projects, .inbox, .meetings, .chat: break
+        case .board, .projects, .inbox, .meetings, .memory, .chat: break
         }
     }
 

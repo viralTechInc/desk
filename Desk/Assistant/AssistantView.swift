@@ -8,7 +8,6 @@ struct AssistantView: View {
     var sharing: (@MainActor () -> [ChatPiece])? = nil
     /// Shown just above the message field (the Chat page's "what gets sent" bar).
     var composerAccessory: AnyView? = nil
-    @State private var draft = ""
     @State private var showsSettings = false
     @FocusState private var inputFocused: Bool
 
@@ -109,7 +108,7 @@ struct AssistantView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("Message", text: $draft, axis: .vertical)
+            TextField("Message", text: $model.draft, axis: .vertical)
                 .lineLimit(1...6)
                 .textFieldStyle(.plain)
                 .focused($inputFocused)
@@ -124,7 +123,7 @@ struct AssistantView: View {
                 Button("Send", systemImage: "arrow.up.circle.fill", action: send)
                     .labelStyle(.iconOnly)
                     .font(.title2)
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.selected == nil)
+                    .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.selected == nil)
                     .keyboardShortcut(.return, modifiers: .command)
             }
         }
@@ -143,14 +142,15 @@ struct AssistantView: View {
 
     private func send() {
         guard !model.isWorking else { return }
-        model.send(draft, sharing: sharing?() ?? [])
-        draft = ""
+        model.send(model.draft, sharing: sharing?() ?? [])
+        model.draft = ""
         inputFocused = true
     }
 }
 
 private struct LineView: View {
     let line: AssistantLine
+    @State private var showsMemories = false
 
     var body: some View {
         switch line.kind {
@@ -168,6 +168,20 @@ private struct LineView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
+                    }
+                    if !line.memories.isEmpty {
+                        Button { showsMemories.toggle() } label: {
+                            Label("Used \(line.memories.count) memor\(line.memories.count == 1 ? "y" : "ies")", systemImage: "brain")
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        if showsMemories {
+                            Text(line.memories.map { "• \($0)" }.joined(separator: "\n"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                     }
                 }
             }
