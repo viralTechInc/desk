@@ -44,8 +44,8 @@ enum ChatAccess: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var detail: String {
         switch self {
-        case .pickedOnly: "The model sees your messages and the items you pick, nothing else. It can add events to your calendar, to-dos to your board and things you tell it to your memory."
-        case .canLook: "It may also read your memory, Projects, to-dos, calendar, meeting transcripts, Desk Library and connected mail on its own; what it reads is sent to the model you chose. It can add events, to-dos and memories, and changes nothing else."
+        case .pickedOnly: "The model sees your messages and the items you pick, nothing else unless you turn on your memory below. It can add events to your calendar, to-dos to your board and things you tell it to your memory."
+        case .canLook: "It may also read your Projects, to-dos, calendar, meeting transcripts, Desk Library and connected mail on its own; what it reads is sent to the model you chose. It can add events, to-dos and memories, and changes nothing else."
         case .canOrganize: "It may read all of that, mail included, and also file and write notes, change to-dos and memories, and add events; what it reads is sent to the model you chose. It asks before deleting or overwriting. Mail is only ever read."
         }
     }

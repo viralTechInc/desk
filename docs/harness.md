@@ -18,7 +18,7 @@ compile the same code.
 | `Providers/ScriptedProvider.swift` | Plays back canned replies: tests, previews, demo mode. |
 | `Tools/HarnessTool.swift` | `protocol HarnessTool`, `FunctionTool` (a tool from a closure), `ToolEffect` (read / write / destructive), `ToolSchema` helpers. |
 | `Tools/LibraryTools.swift` | The library: a plain folder (`Documents/Desk Library`) with `Inbox/` for imports and `Memory/` for notes about the person. Tools: list, read, search, view image, create folder, write note, move, delete (to `.trash`). Paths cannot leave the folder. |
-| `Memory/` | What Desk knows about the person. `MemoryStore`: facts by subject, each with its source, in one JSON file (`.memory/memories.json` in the library, out of the file tools' reach). `MemorySearch`: on-device retrieval by shared words plus Apple's sentence embeddings. `MemoryTools`: `memory_subjects`, `memory_search`, `memory_remember`, `memory_update`, `memory_forget` (asks first). |
+| `Memory/` | What Desk knows about the person. `MemoryStore`: facts by subject, each with its source, in one JSON file (`.memory/memories.json` in the library, out of the file tools' reach). `MemorySearch`: on-device lookup by shared words. `MemoryTools`: `memory_subjects`, `memory_search`, `memory_remember`, `memory_update`, `memory_forget` (asks first). |
 | `AgentSession.swift` | The loop: ask the model, run the tools it calls, return results, repeat until it answers. Asks before destructive tools (or all writes, or offers read-only tools only). |
 | `Planner/ProjectTools.swift` | Tools over Desk's Projects through `PlannerStore` (app only): overview, read, create folder, create project, add notes, add tasks, move. Changes sync and undo like any edit. |
 | `Planner/CalendarTools.swift` | Tools over Desk's own calendar (app only): `calendar_add` puts an event or weekly routine on it, `calendar_look` lists what's planned. Connected Google and iCloud calendars stay read-only. |
@@ -100,19 +100,22 @@ The Chat page has its own conversation, access setting and picked items (`chat.a
 
 **Memory** in the sidebar (⌘8) lists everything Desk knows about you by subject, with where each
 fact came from. Correct it, file it under another subject, or forget it there; search finds facts
-by words or by meaning.
+by their words.
 
 - **How facts get in**: you type them; a model keeps them with `memory_remember` when you tell it
   something lasting in a chat; or **Learn from My Desk…** has the model chosen in Chat read the
   projects, meetings and files you pick and suggest facts, of which you keep the ones you tick.
   Items read before and unchanged are marked, so a later run only needs the new ones.
-- **How chats use them**: with *Use my memory* on, Desk ranks the facts against each message on
-  your Mac and puts the few that fit (at most 12, 3,000 characters) in front of it in a `<memory>`
-  block. The Chat page shows them above the message field first; × leaves one out. A fact goes
-  once per chat. The setting is kept per access level: off at first in *Only what I pick*, on in
-  the other two, where the model can also search memory itself.
-- Ranking adds up shared words (rare ones count more) and closeness in meaning
-  (`NLEmbedding`, no download, nothing sent). The thresholds are in `MemorySearch.swift`.
+- **How chats use them**: with *Use my memory* on, two things happen. Desk matches the facts'
+  words against each message on your Mac and puts the few that fit (at most 12, 3,000 characters)
+  in front of it in a `<memory>` block; the Chat page shows them above the message field first, and
+  × leaves one out. And the model gets `memory_subjects` and `memory_search`, so for "what should I
+  cook?" it can look for allergies, which no shared word would find. The chat shows each lookup.
+  The setting is kept per access level: off at first in *Only what I pick*, on in the other two.
+  Changing it keeps the conversation. Off means no memory is read at all.
+- A model without tools only gets the facts that share words with the message.
+- Apple's `NLEmbedding` sentence vectors were tried for matching by meaning and dropped: for a
+  dinner question they put a trip to Kyoto ahead of a peanut allergy.
 - When a model corrects a fact, its earlier words stay visible on the page; when you correct or
   forget it, they are gone.
 - The file stays on this device: it isn't in *Sync my devices*, in backups made with Export

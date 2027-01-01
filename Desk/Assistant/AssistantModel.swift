@@ -64,7 +64,8 @@ final class AssistantModel {
     private(set) var sentFingerprints: [ChatSource: Int] = [:]
     /// What is being typed; the Chat page shows which memories fit it before it's sent.
     var draft = ""
-    /// Whether memories that fit go along with each message, chosen per access: off to begin
+    /// Whether memories that fit go along with each message and the model may look up others,
+    /// chosen per access: off to begin
     /// with in “only what I pick”, on where the model may look around by itself anyway.
     private var memoryChoice: [ChatAccess: Bool] = [:]
     /// Memories taken out of this chat by hand.
@@ -84,6 +85,8 @@ final class AssistantModel {
     @ObservationIgnored private let pickedKey: String?
     @ObservationIgnored private let chatKey: String?
     @ObservationIgnored private var session: AgentSession?
+    /// The session the conversation was in before its tools changed.
+    @ObservationIgnored private var earlier: AgentSession?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     enum Keys {
@@ -158,7 +161,11 @@ final class AssistantModel {
     var usesMemory: Bool {
         get { memoryChoice[access] ?? (access != .pickedOnly) }
         set {
+            guard newValue != usesMemory else { return }
             memoryChoice[access] = newValue
+            // A session's tools are fixed: the next message starts one with the same conversation.
+            if let session { earlier = session }
+            session = nil
             if let chatKey { defaults.set(newValue, forKey: "\(chatKey).memory.\(access.rawValue)") }
         }
     }
@@ -248,6 +255,7 @@ final class AssistantModel {
         task?.cancel()
         answerApproval(false)
         session = nil
+        earlier = nil
         lines = []
         sentFingerprints = [:]
         sentMemories = [:]
@@ -275,7 +283,7 @@ final class AssistantModel {
                 let memories = await self.memories(for: trimmed)
                 try Task.checkCancellation()
                 let outgoing = self.front(memories: memories, sharing: fresh) + (trimmed.isEmpty ? "(see the attached image)" : trimmed)
-                let session = try self.currentSession(config)
+                let session = try await self.currentSession(config)
                 for fact in memories { self.sentMemories[fact.id] = fact.text }
                 if let i = self.lines.firstIndex(where: { $0.id == line }) { self.lines[i].memories = memories.map(\.text) }
                 let turn = try await session.send(outgoing, images: images) { event in
@@ -299,12 +307,13 @@ final class AssistantModel {
         CalendarTools.today(store?.now() ?? Date(), calendar: store?.calendar ?? DeskCalendar())
     }
 
-    private func currentSession(_ config: ProviderConfig) throws -> AgentSession {
+    private func currentSession(_ config: ProviderConfig) async throws -> AgentSession {
         if let session { return session }
+        let history = await earlier?.messages ?? []
         let made = try DeskAssistant.makeSession(
             provider: makeProvider(config), store: store, library: LibraryWorkspace(root: libraryURL),
             options: AgentOptions(effort: config.kind == .anthropic ? .high : nil, approval: approval), access: access,
-            mail: mail, meetings: accessKey != nil,
+            memory: usesMemory, mail: mail, meetings: accessKey != nil, history: history,
             // Holds the model strongly; newConversation() drops the session and with it this.
             approver: { [self] call, effect in
                 await withCheckedContinuation { continuation in
@@ -315,6 +324,7 @@ final class AssistantModel {
                 }
             })
         session = made
+        earlier = nil
         return made
     }
 
