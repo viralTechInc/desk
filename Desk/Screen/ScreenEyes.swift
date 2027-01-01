@@ -13,11 +13,11 @@ struct ScreenWords: Sendable {
 /// How the recorder looks at the Mac; tests give it a made-up one.
 @MainActor
 struct ScreenEyes {
-    var glance: () -> ScreenGlance?
+    var glance: @MainActor () -> ScreenGlance?
     /// Seconds since the keyboard or mouse was last touched.
     var idle: () -> TimeInterval
     /// A video or a call is keeping the display on, so sitting still isn't being away.
-    var isWatching: () -> Bool
+    var isWatching: @MainActor () -> Bool
     /// A password field has the keyboard.
     var isTypingSecret: () -> Bool
     var isAllowed: () -> Bool

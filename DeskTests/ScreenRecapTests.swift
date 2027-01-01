@@ -194,7 +194,7 @@ struct ScreenRecapTests {
         await run(recorder, mac, seconds: 60)
         mac.front?.title = "Another private page"
         await run(recorder, mac, seconds: 60)
-        #expect(recorder.today.spans.allSatisfy(\.isPrivate))
+        #expect(recorder.today.spans.allSatisfy { $0.isPrivate })
     }
 
     @Test func pausingAndWalkingAwayStopTheClock() async {
